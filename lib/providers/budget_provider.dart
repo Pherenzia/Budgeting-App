@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:budgeting_app/models/transaction.dart' as budget_transaction;
-import 'package:budgeting_app/services/database_service.dart';
+import 'package:budgeting_app/services/cloud_database_service.dart';
 
 class BudgetProvider with ChangeNotifier {
-  final DatabaseService _databaseService = DatabaseService();
+  final CloudDatabaseService _cloudDatabaseService = CloudDatabaseService();
   
   List<budget_transaction.Transaction> _transactions = [];
   double _totalIncome = 0.0;
@@ -11,6 +12,8 @@ class BudgetProvider with ChangeNotifier {
   double _balance = 0.0;
   Map<budget_transaction.TransactionCategory, double> _expensesByCategory = {};
   bool _isLoading = false;
+  bool _isSyncing = false;
+  String? _currentUserId;
 
   // Getters
   List<budget_transaction.Transaction> get transactions => _transactions;
@@ -19,6 +22,24 @@ class BudgetProvider with ChangeNotifier {
   double get balance => _balance;
   Map<budget_transaction.TransactionCategory, double> get expensesByCategory => _expensesByCategory;
   bool get isLoading => _isLoading;
+  bool get isSyncing => _isSyncing;
+
+  // Handle authentication state changes
+  Future<void> handleAuthStateChange(User? user) async {
+    final newUserId = user?.uid;
+    
+    // If user logged out (user is null) or different user logged in
+    if (newUserId == null) {
+      // User logged out - clear all data
+      await clearAllData();
+      _currentUserId = null;
+    } else if (_currentUserId != newUserId) {
+      // User logged in or switched accounts - load new data
+      _currentUserId = newUserId;
+      await initializeData();
+    }
+    // If same user, do nothing (data already loaded)
+  }
 
   // Initialize data
   Future<void> initializeData() async {
@@ -38,7 +59,7 @@ class BudgetProvider with ChangeNotifier {
   Future<void> addTransaction(budget_transaction.Transaction transaction) async {
     _setLoading(true);
     try {
-      await _databaseService.insertTransaction(transaction);
+      await _cloudDatabaseService.addTransaction(transaction);
       await _loadTransactions();
       await _calculateTotals();
       await _loadExpensesByCategory();
@@ -53,7 +74,7 @@ class BudgetProvider with ChangeNotifier {
   Future<void> updateTransaction(budget_transaction.Transaction transaction) async {
     _setLoading(true);
     try {
-      await _databaseService.updateTransaction(transaction);
+      await _cloudDatabaseService.updateTransaction(transaction);
       await _loadTransactions();
       await _calculateTotals();
       await _loadExpensesByCategory();
@@ -68,7 +89,7 @@ class BudgetProvider with ChangeNotifier {
   Future<void> deleteTransaction(String id) async {
     _setLoading(true);
     try {
-      await _databaseService.deleteTransaction(id);
+      await _cloudDatabaseService.deleteTransaction(id);
       await _loadTransactions();
       await _calculateTotals();
       await _loadExpensesByCategory();
@@ -85,7 +106,11 @@ class BudgetProvider with ChangeNotifier {
     DateTime endDate,
   ) async {
     try {
-      return await _databaseService.getTransactionsByDateRange(startDate, endDate);
+      final allTransactions = await _cloudDatabaseService.getTransactions();
+      return allTransactions.where((t) {
+        return t.date.isAfter(startDate.subtract(const Duration(days: 1))) &&
+               t.date.isBefore(endDate.add(const Duration(days: 1)));
+      }).toList();
     } catch (e) {
       debugPrint('Error getting transactions by date range: $e');
       return [];
@@ -95,7 +120,8 @@ class BudgetProvider with ChangeNotifier {
   // Get transactions by type
   Future<List<budget_transaction.Transaction>> getTransactionsByType(budget_transaction.TransactionType type) async {
     try {
-      return await _databaseService.getTransactionsByType(type);
+      final allTransactions = await _cloudDatabaseService.getTransactions();
+      return allTransactions.where((t) => t.type == type).toList();
     } catch (e) {
       debugPrint('Error getting transactions by type: $e');
       return [];
@@ -105,7 +131,7 @@ class BudgetProvider with ChangeNotifier {
   // Load all transactions
   Future<void> _loadTransactions() async {
     try {
-      _transactions = await _databaseService.getTransactions();
+      _transactions = await _cloudDatabaseService.getTransactions();
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading transactions: $e');
@@ -115,9 +141,9 @@ class BudgetProvider with ChangeNotifier {
   // Calculate totals
   Future<void> _calculateTotals() async {
     try {
-      _totalIncome = await _databaseService.getTotalIncome();
-      _totalExpenses = await _databaseService.getTotalExpenses();
-      _balance = await _databaseService.getBalance();
+      _totalIncome = await _cloudDatabaseService.getTotalIncome();
+      _totalExpenses = await _cloudDatabaseService.getTotalExpenses();
+      _balance = await _cloudDatabaseService.getBalance();
       notifyListeners();
     } catch (e) {
       debugPrint('Error calculating totals: $e');
@@ -127,7 +153,7 @@ class BudgetProvider with ChangeNotifier {
   // Load expenses by category
   Future<void> _loadExpensesByCategory() async {
     try {
-      _expensesByCategory = await _databaseService.getExpensesByCategory();
+      _expensesByCategory = await _cloudDatabaseService.getExpensesByCategory();
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading expenses by category: $e');
@@ -187,4 +213,9 @@ class BudgetProvider with ChangeNotifier {
       _setLoading(false);
     }
   }
+
+  // Get current user ID
+  String? get currentUserId => _currentUserId;
+
+
 } 

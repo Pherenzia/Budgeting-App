@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:budgeting_app/providers/budget_provider.dart';
+import 'package:budgeting_app/providers/auth_provider.dart';
+import 'package:budgeting_app/providers/user_profile_provider.dart';
+import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
 import 'package:budgeting_app/widgets/balance_card.dart';
 import 'package:budgeting_app/widgets/quick_actions.dart';
 import 'package:budgeting_app/widgets/recent_transactions.dart';
@@ -8,6 +12,9 @@ import 'package:budgeting_app/widgets/expense_pie_chart.dart';
 import 'package:budgeting_app/screens/add_transaction_screen.dart';
 import 'package:budgeting_app/screens/transactions_screen.dart';
 import 'package:budgeting_app/screens/analytics_screen.dart';
+import 'package:budgeting_app/screens/auth_screen.dart';
+import 'package:budgeting_app/screens/user_profile_screen.dart';
+import 'package:budgeting_app/screens/recurring_transactions_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onThemeToggle;
@@ -25,10 +32,77 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Initialize data when the screen loads
+    // Initialize data when the screen loads and listen to auth changes
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<BudgetProvider>().initializeData();
+      final authProvider = context.read<AuthProvider>();
+      final budgetProvider = context.read<BudgetProvider>();
+      final profileProvider = context.read<UserProfileProvider>();
+      
+      // Handle initial auth state
+      budgetProvider.handleAuthStateChange(authProvider.user);
+      
+      // Handle initial profile state
+      if (authProvider.user != null) {
+        profileProvider.initialize(authProvider.user!.uid);
+        
+        // Process recurring transactions on startup
+        _processRecurringTransactions();
+      }
+      
+      // Listen to auth state changes
+      authProvider.addListener(_onAuthStateChanged);
     });
+  }
+
+  Future<void> _processRecurringTransactions() async {
+    final recurringProvider = context.read<RecurringTransactionProvider>();
+    final budgetProvider = context.read<BudgetProvider>();
+    
+    try {
+      // Process recurring transactions
+      final newTransactions = await recurringProvider.processRecurringTransactions();
+      
+      // Add new transactions to budget
+      for (var transaction in newTransactions) {
+        await budgetProvider.addTransaction(transaction);
+      }
+    } catch (e) {
+      debugPrint('Error processing recurring transactions: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    // Remove listener when widget is disposed
+    final authProvider = context.read<AuthProvider>();
+    authProvider.removeListener(_onAuthStateChanged);
+    super.dispose();
+  }
+
+  void _onAuthStateChanged() {
+    if (!mounted) return;
+    final authProvider = context.read<AuthProvider>();
+    final budgetProvider = context.read<BudgetProvider>();
+    final profileProvider = context.read<UserProfileProvider>();
+    final recurringProvider = context.read<RecurringTransactionProvider>();
+    
+    // Handle budget data changes
+    budgetProvider.handleAuthStateChange(authProvider.user);
+    
+    // Handle user profile changes
+    if (authProvider.user == null) {
+      // User logged out - clear profile
+      profileProvider.clearProfile();
+    } else {
+      // User logged in - initialize profile
+      profileProvider.initialize(authProvider.user!.uid);
+      
+      // Load recurring transactions
+      recurringProvider.loadRecurringTransactions();
+      
+      // Process recurring transactions
+      _processRecurringTransactions();
+    }
   }
 
   @override
@@ -76,7 +150,29 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     tooltip: 'Toggle theme',
                   ),
-                  const SizedBox(width: 8),
+                  // Profile/Login Button
+                  Consumer<AuthProvider>(
+                    builder: (context, authProvider, child) {
+                      final isAuthenticated = authProvider.isAuthenticated;
+                      
+                      return IconButton(
+                        onPressed: () {
+                          if (isAuthenticated) {
+                            _navigateToProfile(context);
+                          } else {
+                            _navigateToAuth(context);
+                          }
+                        },
+                        icon: Icon(
+                          isAuthenticated
+                              ? Icons.account_circle
+                              : Icons.login,
+                          color: theme.colorScheme.primary,
+                        ),
+                        tooltip: isAuthenticated ? 'Profile' : 'Sign In',
+                      );
+                    },
+                  ),
                 ],
               ),
               
@@ -96,9 +192,68 @@ class _HomeScreenState extends State<HomeScreen> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: QuickActions(
-                    onAddTransaction: () => _navigateToAddTransaction(context),
-                    onViewAllTransactions: () => _navigateToTransactions(context),
+                  child: Column(
+                    children: [
+                      QuickActions(
+                        onAddTransaction: () => _navigateToAddTransaction(context),
+                        onViewAllTransactions: () => _navigateToTransactions(context),
+                      ),
+                      const SizedBox(height: 12),
+                      // Recurring Transactions Button
+                      Card(
+                        elevation: 2,
+                        child: InkWell(
+                          onTap: () => _navigateToRecurringTransactions(context),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.tertiary.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.repeat,
+                                    color: theme.colorScheme.tertiary,
+                                    size: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Recurring Transactions',
+                                        style: theme.textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Manage bills and paychecks',
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_ios,
+                                  size: 16,
+                                  color: theme.colorScheme.onSurface.withOpacity(0.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -219,6 +374,33 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => const AnalyticsScreen(),
+      ),
+    );
+  }
+
+  void _navigateToAuth(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const AuthScreen(),
+      ),
+    );
+  }
+
+  void _navigateToProfile(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const UserProfileScreen(),
+      ),
+    );
+  }
+
+  void _navigateToRecurringTransactions(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const RecurringTransactionsScreen(),
       ),
     );
   }

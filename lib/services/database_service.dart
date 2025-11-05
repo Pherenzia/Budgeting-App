@@ -262,6 +262,17 @@ class DatabaseService {
     await prefs.setStringList(_transactionsKey, transactionsJson);
   }
 
+  // Clear all data
+  Future<void> clearAllData() async {
+    if (kIsWeb) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_transactionsKey);
+    } else {
+      final db = await database;
+      await db.delete('transactions');
+    }
+  }
+
   // Close database
   Future<void> close() async {
     if (!kIsWeb) {

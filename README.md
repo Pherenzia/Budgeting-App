@@ -1,75 +1,179 @@
 # Budget Tracker App
 
-A comprehensive cross-platform budgeting application built with Flutter, following Apple's best practices and design guidelines. The app allows users to track income and expenses, categorize transactions, and view detailed analytics.
+A cross-platform budgeting application built with Flutter that allows users to track their income and expenses with Google Sign-In for data synchronization across multiple platforms.
 
 ## Features
 
-### Core Functionality
-- **Transaction Management**: Add, edit, and delete income and expense transactions
-- **Categorization**: 12 predefined categories with custom icons
-- **Data Persistence**: Local SQLite database for secure data storage
-- **Search & Filter**: Find transactions by title, category, or date range
-- **Analytics**: Visual charts and insights for financial analysis
+- **Cross-Platform Support**: Works on iOS, Android, and Web
+- **Google Sign-In**: Secure authentication with Google accounts
+- **Cloud Sync**: Data synchronization across devices using Firebase
+- **Beautiful UI**: Modern design with light/dark theme support
+- **Analytics**: Comprehensive spending analytics with charts
+- **Data Persistence**: Local storage with cloud backup
+- **Real-time Updates**: Live data synchronization
 
-### Design & UX
-- **Apple Design Guidelines**: Follows Human Interface Guidelines for iOS
-- **Material Design 3**: Modern Material Design for Android and Web
-- **Dark Mode Support**: Automatic theme switching based on system preference
-- **Responsive Design**: Optimized for mobile, tablet, and web platforms
-- **Accessibility**: Screen reader support and proper contrast ratios
+## Screenshots
 
-### Analytics & Insights
-- **Balance Overview**: Real-time income, expense, and balance tracking
-- **Category Analysis**: Pie charts showing expense distribution
-- **Monthly Reports**: Detailed monthly financial summaries
-- **Trend Analysis**: Income vs expenses comparison charts
-- **Top Categories**: Most used spending categories
+- Home Dashboard with balance overview
+- Transaction management
+- Analytics with pie charts and bar graphs
+- Google Sign-In integration
+- Cross-platform sync functionality
 
-## Technology Stack
-
-- **Framework**: Flutter 3.0+
-- **State Management**: Provider pattern
-- **Database**: SQLite with sqflite package
-- **Charts**: fl_chart for data visualization
-- **UI Components**: Custom widgets following Apple's design principles
-- **Platforms**: iOS, Android, Web
-
-## Getting Started
+## Setup Instructions
 
 ### Prerequisites
 
-- Flutter SDK (3.0 or higher)
-- Dart SDK (3.0 or higher)
-- Android Studio / VS Code
-- iOS Simulator (for iOS development)
-- Android Emulator (for Android development)
+- Flutter SDK (3.0.0 or higher)
+- Dart SDK
+- Firebase project
+- Google Cloud Console access
 
-### Installation
+### 1. Clone the Repository
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd budgeting-app
-   ```
+```bash
+git clone <repository-url>
+cd budgeting-app
+```
 
-2. **Install dependencies**
-   ```bash
-   flutter pub get
-   ```
+### 2. Install Dependencies
 
-3. **Run the app**
-   ```bash
-   # For iOS
-   flutter run -d ios
-   
-   # For Android
-   flutter run -d android
-   
-   # For Web
-   flutter run -d chrome
-   ```
+```bash
+flutter pub get
+```
 
-### Project Structure
+### 3. Firebase Setup
+
+#### Create a Firebase Project
+
+1. Go to [Firebase Console](https://console.firebase.google.com/)
+2. Click "Add project"
+3. Enter your project name (e.g., "budget-tracker-app")
+4. Follow the setup wizard
+
+#### Enable Authentication
+
+1. In Firebase Console, go to "Authentication"
+2. Click "Get started"
+3. Go to "Sign-in method" tab
+4. Enable "Google" provider
+5. Add your authorized domains
+
+#### Enable Firestore Database
+
+1. In Firebase Console, go to "Firestore Database"
+2. Click "Create database"
+3. Choose "Start in test mode" (for development)
+4. Select a location for your database
+
+#### Get Firebase Configuration
+
+1. In Firebase Console, go to Project Settings
+2. Scroll down to "Your apps" section
+3. Click the web icon (</>) to add a web app
+4. Register your app and copy the configuration
+
+### 4. Configure Firebase
+
+#### For Web Platform
+
+Update `web/index.html` with your Firebase configuration:
+
+```javascript
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_AUTH_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_STORAGE_BUCKET",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID",
+  measurementId: "YOUR_MEASUREMENT_ID"
+};
+```
+
+#### For Android Platform
+
+1. Download `google-services.json` from Firebase Console
+2. Place it in `android/app/` directory
+3. Update `android/build.gradle`:
+
+```gradle
+buildscript {
+    dependencies {
+        classpath 'com.google.gms:google-services:4.3.15'
+    }
+}
+```
+
+4. Update `android/app/build.gradle`:
+
+```gradle
+apply plugin: 'com.google.gms.google-services'
+```
+
+#### For iOS Platform
+
+1. Download `GoogleService-Info.plist` from Firebase Console
+2. Add it to your iOS project using Xcode
+3. Update `ios/Runner/Info.plist`:
+
+```xml
+<key>CFBundleURLTypes</key>
+<array>
+    <dict>
+        <key>CFBundleURLName</key>
+        <string>REVERSED_CLIENT_ID</string>
+        <key>CFBundleURLSchemes</key>
+        <array>
+            <string>YOUR_REVERSED_CLIENT_ID</string>
+        </array>
+    </dict>
+</array>
+```
+
+### 5. Google Sign-In Configuration
+
+#### For Web Platform
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Select your project
+3. Go to "APIs & Services" > "Credentials"
+4. Create an OAuth 2.0 Client ID for web application
+5. Add your domain to authorized origins
+
+#### For Android Platform
+
+1. In Google Cloud Console, create an OAuth 2.0 Client ID for Android
+2. Use your app's package name and SHA-1 fingerprint
+3. Download the updated `google-services.json`
+
+#### For iOS Platform
+
+1. In Google Cloud Console, create an OAuth 2.0 Client ID for iOS
+2. Use your app's bundle identifier
+3. Download the updated `GoogleService-Info.plist`
+
+### 6. Run the Application
+
+#### Web Platform
+
+```bash
+flutter run -d chrome --web-port 8080
+```
+
+#### Android Platform
+
+```bash
+flutter run -d android
+```
+
+#### iOS Platform
+
+```bash
+flutter run -d ios
+```
+
+## Project Structure
 
 ```
 lib/
@@ -77,103 +181,118 @@ lib/
 ├── models/
 │   └── transaction.dart      # Transaction data model
 ├── providers/
-│   └── budget_provider.dart  # State management
+│   ├── auth_provider.dart    # Authentication state management
+│   └── budget_provider.dart  # Budget data state management
 ├── screens/
+│   ├── login_screen.dart     # Google Sign-In screen
 │   ├── home_screen.dart      # Main dashboard
 │   ├── add_transaction_screen.dart
 │   ├── transactions_screen.dart
 │   └── analytics_screen.dart
 ├── services/
-│   └── database_service.dart # SQLite database operations
+│   ├── auth_service.dart     # Firebase authentication
+│   ├── database_service.dart # Local database operations
+│   └── cloud_database_service.dart # Cloud sync operations
 ├── utils/
 │   └── app_theme.dart        # Theme configuration
 └── widgets/
-    ├── balance_card.dart     # Balance overview widget
-    ├── quick_actions.dart    # Action buttons
-    └── recent_transactions.dart
+    ├── balance_card.dart
+    ├── quick_actions.dart
+    ├── recent_transactions.dart
+    └── expense_pie_chart.dart
 ```
 
-## Apple Best Practices Implementation
+## Key Features Implementation
 
-### Design Guidelines
-- **Typography**: SF Pro Display font family with proper font weights
-- **Colors**: Apple's system colors (blue, green, red, orange)
-- **Spacing**: Consistent 8pt grid system
-- **Corner Radius**: 12-16px for cards and buttons
-- **Elevation**: Subtle shadows and depth
+### Authentication Flow
 
-### UI/UX Principles
-- **Clarity**: Clear visual hierarchy and readable text
-- **Deference**: Content-focused design with minimal chrome
-- **Depth**: Meaningful use of layers and shadows
-- **Direct Manipulation**: Intuitive touch interactions
-- **Feedback**: Visual and haptic feedback for actions
+1. **Login Screen**: Beautiful welcome screen with Google Sign-In
+2. **Auth Provider**: Manages authentication state across the app
+3. **Auto Navigation**: Automatically navigates to home screen after sign-in
+4. **Sign Out**: Secure sign-out with confirmation dialog
 
-### Accessibility
-- **VoiceOver Support**: Proper semantic labels
-- **Dynamic Type**: Scalable text sizes
-- **High Contrast**: Adequate color contrast ratios
-- **Touch Targets**: Minimum 44pt touch areas
+### Data Synchronization
 
-## Database Schema
+1. **Local Storage**: SQLite for mobile, SharedPreferences for web
+2. **Cloud Storage**: Firestore for cross-platform data sync
+3. **Sync Operations**: Upload to cloud and download from cloud
+4. **Real-time Updates**: Automatic sync when data changes
 
-### Transactions Table
-```sql
-CREATE TABLE transactions(
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  amount REAL NOT NULL,
-  type INTEGER NOT NULL,
-  category INTEGER NOT NULL,
-  date INTEGER NOT NULL,
-  note TEXT
-)
-```
+### User Interface
+
+1. **Responsive Design**: Works on all screen sizes
+2. **Theme Support**: Light and dark mode with system preference
+3. **Modern UI**: Material Design 3 with custom theming
+4. **Accessibility**: Proper contrast ratios and readable fonts
+
+## Security Considerations
+
+- **Google OAuth**: Secure authentication through Google
+- **Firebase Security Rules**: Configure Firestore security rules
+- **Data Privacy**: User data is isolated per account
+- **Secure Storage**: Local data is encrypted where possible
 
 ## Deployment
 
-### iOS App Store
-1. Configure iOS signing and provisioning
-2. Update version in `pubspec.yaml`
-3. Build release version: `flutter build ios --release`
-4. Archive and upload via Xcode
-
-### Google Play Store
-1. Configure Android signing
-2. Update version in `pubspec.yaml`
-3. Build APK: `flutter build apk --release`
-4. Upload to Google Play Console
-
 ### Web Deployment
-1. Build web version: `flutter build web`
-2. Deploy to hosting service (Firebase, Netlify, etc.)
+
+```bash
+flutter build web
+```
+
+Deploy the `build/web` folder to your hosting service.
+
+### Android Deployment
+
+```bash
+flutter build apk --release
+```
+
+### iOS Deployment
+
+```bash
+flutter build ios --release
+```
+
+## Troubleshooting
+
+### Common Issues
+
+1. **Firebase Configuration**: Ensure all configuration files are properly set up
+2. **Google Sign-In**: Verify OAuth client IDs are correctly configured
+3. **Dependencies**: Run `flutter pub get` after adding new dependencies
+4. **Platform Issues**: Check platform-specific setup requirements
+
+### Debug Mode
+
+For debugging authentication issues:
+
+```bash
+flutter run --debug
+```
 
 ## Contributing
 
 1. Fork the repository
 2. Create a feature branch
-3. Follow the existing code style and patterns
-4. Add tests for new functionality
+3. Make your changes
+4. Add tests if applicable
 5. Submit a pull request
 
 ## License
 
-This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see the LICENSE file for details.
 
 ## Support
 
 For support and questions:
 - Create an issue in the repository
-- Check the documentation
-- Review the code examples
+- Check the troubleshooting section
+- Review Firebase documentation
 
-## Roadmap
+## Acknowledgments
 
-- [ ] Cloud sync with iCloud/Google Drive
-- [ ] Budget goals and alerts
-- [ ] Export to PDF/CSV
-- [ ] Recurring transactions
-- [ ] Multiple currencies
-- [ ] Bill reminders
-- [ ] Investment tracking
-- [ ] Family sharing 
+- Flutter team for the amazing framework
+- Firebase for backend services
+- Google for authentication services
+- The open-source community for various packages used 

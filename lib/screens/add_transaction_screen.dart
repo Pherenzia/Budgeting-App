@@ -21,6 +21,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   DateTime _selectedDate = DateTime.now();
 
   @override
+  void initState() {
+    super.initState();
+    // Set default category based on type
+    _updateCategoryForType();
+  }
+
+  void _updateCategoryForType() {
+    final availableCategories = Transaction.getCategoriesForType(_selectedType);
+    if (!availableCategories.contains(_selectedCategory)) {
+      setState(() {
+        _selectedCategory = availableCategories.first;
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _titleController.dispose();
     _amountController.dispose();
@@ -62,7 +78,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         final isSelected = _selectedType == type;
                         return Expanded(
                           child: GestureDetector(
-                            onTap: () => setState(() => _selectedType = type),
+                            onTap: () {
+                              setState(() {
+                                _selectedType = type;
+                                _updateCategoryForType();
+                              });
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               decoration: BoxDecoration(
@@ -157,14 +178,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       ),
-                      items: TransactionCategory.values.map((category) {
+                      items: Transaction.getCategoriesForType(_selectedType).map((category) {
                         return DropdownMenuItem(
                           value: category,
                           child: Row(
                             children: [
-                              Icon(Transaction.getCategoryIcon(category)),
+                              Icon(Transaction.getCategoryIcon(category, type: _selectedType)),
                               const SizedBox(width: 8),
-                              Text(Transaction.getCategoryName(category)),
+                              Text(Transaction.getCategoryName(category, type: _selectedType)),
                             ],
                           ),
                         );

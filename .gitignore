@@ -43,3 +43,70 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# ============================================================================
+# SENSITIVE FILES - DO NOT COMMIT
+# ============================================================================
+
+# Firebase Configuration Files (contain API keys, client IDs, project info)
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+lib/firebase_options.dart
+# Note: These files are required for the app to run. Consider:
+# 1. Using environment variables for sensitive values
+# 2. Creating template files (e.g., google-services.json.template)
+# 3. Using Firebase Remote Config for runtime configuration
+
+# Local Properties (user-specific paths)
+android/local.properties
+ios/Flutter/flutter_export_environment.sh
+
+# Android Signing Keys (keystores and key properties)
+*.keystore
+*.jks
+*.p12
+*.pem
+key.properties
+android/key.properties
+android/app/key.properties
+**/key.properties
+
+# Environment Variables and Secrets
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+*.env
+*.secret
+secrets/
+.secrets/
+
+# iOS Certificates and Provisioning Profiles
+ios/*.mobileprovision
+ios/*.certSigningRequest
+ios/*.p12
+ios/*.cer
+ios/Pods/
+
+# Google Services and API Keys (if stored separately)
+google-services.json
+GoogleService-Info.plist
+
+# Build artifacts that may contain sensitive data
+**/GeneratedPluginRegistrant.*
+**/Generated.xcconfig
+**/flutter_export_environment.sh
+
+# IDE Configuration (may contain paths or sensitive settings)
+.vscode/settings.json
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/dictionaries/
+
+# Temporary files that might contain sensitive data
+*.tmp
+*.temp
+*.bak
+*.swp
+*~

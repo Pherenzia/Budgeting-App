@@ -169,6 +169,7 @@ class _RecurringTransactionsScreenState
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               currencyFormat.format(recurring.amount),

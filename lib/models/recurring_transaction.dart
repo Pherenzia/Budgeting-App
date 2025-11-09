@@ -42,22 +42,34 @@ class RecurringTransaction {
 
   // Convert to Map for Firestore
   Map<String, dynamic> toMap() {
-    return {
+    final map = <String, dynamic>{
       'id': id,
       'title': title,
       'amount': amount,
       'type': type.index,
       'category': category.index,
       'startDate': startDate.toIso8601String(),
-      'endDate': endDate?.toIso8601String(),
       'recurrenceType': recurrenceType.index,
       'recurrenceValue': recurrenceValue,
-      'note': note,
       'isActive': isActive,
-      'lastProcessedDate': lastProcessedDate?.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
-      'updatedAt': updatedAt?.toIso8601String(),
     };
+    
+    // Add optional fields only if they exist
+    if (endDate != null) {
+      map['endDate'] = endDate!.toIso8601String();
+    }
+    if (note != null && note!.isNotEmpty) {
+      map['note'] = note;
+    }
+    if (lastProcessedDate != null) {
+      map['lastProcessedDate'] = lastProcessedDate!.toIso8601String();
+    }
+    if (updatedAt != null) {
+      map['updatedAt'] = updatedAt!.toIso8601String();
+    }
+    
+    return map;
   }
 
   // Create from Firestore document

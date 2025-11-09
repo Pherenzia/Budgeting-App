@@ -16,6 +16,7 @@ class RecurringTransactionProvider with ChangeNotifier {
       _recurringTransactions.where((rt) => rt.isActive).toList();
   bool get isLoading => _isLoading;
   String? get error => _error;
+  bool get isAuthenticated => _service.isAuthenticated;
 
   // Load all recurring transactions
   Future<void> loadRecurringTransactions() async {
@@ -36,6 +37,12 @@ class RecurringTransactionProvider with ChangeNotifier {
 
   // Add recurring transaction
   Future<bool> addRecurringTransaction(RecurringTransaction recurringTransaction) async {
+    if (!isAuthenticated) {
+      _error = 'Please sign in to save recurring transactions.';
+      notifyListeners();
+      return false;
+    }
+
     _setLoading(true);
     _error = null;
 
@@ -58,6 +65,12 @@ class RecurringTransactionProvider with ChangeNotifier {
 
   // Update recurring transaction
   Future<bool> updateRecurringTransaction(RecurringTransaction recurringTransaction) async {
+    if (!isAuthenticated) {
+      _error = 'Please sign in to save recurring transactions.';
+      notifyListeners();
+      return false;
+    }
+
     _setLoading(true);
     _error = null;
 
@@ -80,6 +93,12 @@ class RecurringTransactionProvider with ChangeNotifier {
 
   // Delete recurring transaction
   Future<bool> deleteRecurringTransaction(String id) async {
+    if (!isAuthenticated) {
+      _error = 'Please sign in to manage recurring transactions.';
+      notifyListeners();
+      return false;
+    }
+
     _setLoading(true);
     _error = null;
 

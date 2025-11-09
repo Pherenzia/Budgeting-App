@@ -16,18 +16,24 @@ class RecurringTransactionService {
 
   // Add recurring transaction
   Future<bool> addRecurringTransaction(RecurringTransaction recurringTransaction) async {
-    if (!isAuthenticated) return false;
+    if (!isAuthenticated) {
+      debugPrint('User not authenticated');
+      return false;
+    }
 
     try {
+      final data = recurringTransaction.toMap();
+      debugPrint('Adding recurring transaction with data: $data');
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('recurring_transactions')
           .doc(recurringTransaction.id)
-          .set(recurringTransaction.toMap());
+          .set(data);
       return true;
     } catch (e) {
       debugPrint('Error adding recurring transaction: $e');
+      debugPrint('Transaction data: ${recurringTransaction.toMap()}');
       return false;
     }
   }
@@ -61,18 +67,23 @@ class RecurringTransactionService {
 
   // Update recurring transaction
   Future<bool> updateRecurringTransaction(RecurringTransaction recurringTransaction) async {
-    if (!isAuthenticated) return false;
+    if (!isAuthenticated) {
+      debugPrint('User not authenticated');
+      return false;
+    }
 
     try {
+      final updated = recurringTransaction.copyWith(updatedAt: DateTime.now());
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('recurring_transactions')
           .doc(recurringTransaction.id)
-          .update(recurringTransaction.copyWith(updatedAt: DateTime.now()).toMap());
+          .set(updated.toMap(), SetOptions(merge: true));
       return true;
     } catch (e) {
       debugPrint('Error updating recurring transaction: $e');
+      debugPrint('Transaction data: ${recurringTransaction.toMap()}');
       return false;
     }
   }

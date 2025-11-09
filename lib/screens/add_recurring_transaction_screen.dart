@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:budgeting_app/models/transaction.dart';
 import 'package:budgeting_app/models/recurring_transaction.dart';
 import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
+import 'package:budgeting_app/providers/auth_provider.dart';
 import 'package:budgeting_app/widgets/recurrence_calendar.dart';
 import 'package:intl/intl.dart';
 
@@ -181,7 +182,9 @@ class _AddRecurringTransactionScreenState
                 if (value == null || value.trim().isEmpty) {
                   return 'Please enter an amount';
                 }
-                final amount = double.tryParse(value);
+                // Clean the string and try to parse (remove currency symbols, commas, spaces)
+                final cleaned = value.trim().replaceAll(RegExp(r'[^\d.]'), '');
+                final amount = double.tryParse(cleaned);
                 if (amount == null || amount <= 0) {
                   return 'Please enter a valid amount';
                 }
@@ -364,8 +367,48 @@ class _AddRecurringTransactionScreenState
       return;
     }
 
-    final amount = double.parse(_amountController.text);
-    final recurrenceValue = int.parse(_recurrenceValueController.text);
+    final authProvider = context.read<AuthProvider>();
+    if (!authProvider.isAuthenticated) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please sign in to save recurring transactions.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    // Parse amount - clean the string first (remove currency symbols, commas, spaces)
+    final amountText = _amountController.text.trim().replaceAll(RegExp(r'[^\d.]'), '');
+    final amount = double.tryParse(amountText);
+    if (amount == null || amount <= 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter a valid amount'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    // Parse recurrence value
+    final recurrenceValueText = _recurrenceValueController.text.trim();
+    final recurrenceValue = int.tryParse(recurrenceValueText);
+    if (recurrenceValue == null || recurrenceValue <= 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter a valid recurrence value'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
 
     final recurringTransaction = RecurringTransaction(
       id: widget.recurringTransaction?.id,
@@ -380,6 +423,7 @@ class _AddRecurringTransactionScreenState
       note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
       isActive: widget.recurringTransaction?.isActive ?? true,
       lastProcessedDate: widget.recurringTransaction?.lastProcessedDate,
+      updatedAt: isEditing ? DateTime.now() : null,
     );
 
     final provider = context.read<RecurringTransactionProvider>();

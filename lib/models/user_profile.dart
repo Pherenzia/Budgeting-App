@@ -9,6 +9,7 @@ class UserProfile {
   final String? bio;
   final String? currency;
   final double? monthlyBudget;
+  final double? hourlyWage;
   final Map<String, dynamic>? preferences;
   final DateTime createdAt;
   final DateTime? lastSignIn;
@@ -23,6 +24,7 @@ class UserProfile {
     this.bio,
     this.currency = 'USD',
     this.monthlyBudget,
+    this.hourlyWage,
     this.preferences,
     required this.createdAt,
     this.lastSignIn,
@@ -40,6 +42,7 @@ class UserProfile {
       'bio': bio,
       'currency': currency,
       'monthlyBudget': monthlyBudget,
+      'hourlyWage': hourlyWage,
       'preferences': preferences ?? {},
       'createdAt': Timestamp.fromDate(createdAt),
       'lastSignIn': lastSignIn != null ? Timestamp.fromDate(lastSignIn!) : null,
@@ -60,6 +63,7 @@ class UserProfile {
       bio: map['bio'],
       currency: map['currency'] ?? 'USD',
       monthlyBudget: map['monthlyBudget']?.toDouble(),
+      hourlyWage: map['hourlyWage'] != null ? (map['hourlyWage'] as num).toDouble() : null,
       preferences: map['preferences'] != null 
           ? Map<String, dynamic>.from(map['preferences']) 
           : null,
@@ -79,6 +83,7 @@ class UserProfile {
     String? bio,
     String? currency,
     double? monthlyBudget,
+    double? hourlyWage,
     Map<String, dynamic>? preferences,
     DateTime? createdAt,
     DateTime? lastSignIn,
@@ -93,6 +98,7 @@ class UserProfile {
       bio: bio ?? this.bio,
       currency: currency ?? this.currency,
       monthlyBudget: monthlyBudget ?? this.monthlyBudget,
+      hourlyWage: hourlyWage ?? this.hourlyWage,
       preferences: preferences ?? this.preferences,
       createdAt: createdAt ?? this.createdAt,
       lastSignIn: lastSignIn ?? this.lastSignIn,

@@ -5,19 +5,23 @@ class BalanceCard extends StatelessWidget {
   final double balance;
   final double income;
   final double expenses;
+  final bool showAsHours;
+  final double? hourlyWage;
 
   const BalanceCard({
     super.key,
     required this.balance,
     required this.income,
     required this.expenses,
+    this.showAsHours = false,
+    this.hourlyWage,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currencyFormat = NumberFormat.currency(symbol: '\$');
     final isPositive = balance >= 0;
+    final canShowHours = showAsHours && hourlyWage != null && hourlyWage! > 0;
 
     return Card(
       elevation: 4,
@@ -69,7 +73,10 @@ class BalanceCard extends StatelessWidget {
               
               // Balance Amount
               Text(
-                currencyFormat.format(balance.abs()),
+                _formatValue(
+                  balance.abs(),
+                  canShowHours: canShowHours,
+                ),
                 style: theme.textTheme.displayLarge?.copyWith(
                   color: theme.colorScheme.onSurface,
                   fontWeight: FontWeight.w700,
@@ -91,6 +98,7 @@ class BalanceCard extends StatelessWidget {
                       amount: income,
                       color: theme.colorScheme.primary,
                       isPositive: true,
+                      canShowHours: canShowHours,
                     ),
                   ),
                   
@@ -110,6 +118,7 @@ class BalanceCard extends StatelessWidget {
                       amount: expenses,
                       color: theme.colorScheme.error,
                       isPositive: false,
+                      canShowHours: canShowHours,
                     ),
                   ),
                 ],
@@ -128,9 +137,9 @@ class BalanceCard extends StatelessWidget {
     required double amount,
     required Color color,
     required bool isPositive,
+    required bool canShowHours,
   }) {
     final theme = Theme.of(context);
-    final currencyFormat = NumberFormat.currency(symbol: '\$');
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8.0),
@@ -156,7 +165,10 @@ class BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            currencyFormat.format(amount),
+            _formatValue(
+              amount,
+              canShowHours: canShowHours,
+            ),
             style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.onSurface,
               fontWeight: FontWeight.w600,
@@ -166,4 +178,21 @@ class BalanceCard extends StatelessWidget {
       ),
     );
   }
-} 
+
+  String _formatValue(
+    double amount, {
+    required bool canShowHours,
+  }) {
+    if (canShowHours) {
+      if (hourlyWage == null || hourlyWage! <= 0) {
+        return '--';
+      }
+      final hours = amount / hourlyWage!;
+      final formatted = NumberFormat('#,##0.##').format(hours);
+      return '$formatted hrs';
+    }
+
+    final currencyFormat = NumberFormat.currency(symbol: '\$');
+    return currencyFormat.format(amount);
+  }
+}

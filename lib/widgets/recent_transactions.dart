@@ -4,15 +4,20 @@ import 'package:budgeting_app/models/transaction.dart';
 
 class RecentTransactions extends StatelessWidget {
   final List<Transaction> transactions;
+  final bool showAsHours;
+  final double? hourlyWage;
 
   const RecentTransactions({
     super.key,
     required this.transactions,
+    this.showAsHours = false,
+    this.hourlyWage,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final canShowHours = showAsHours && hourlyWage != null && hourlyWage! > 0;
 
     if (transactions.isEmpty) {
       return _buildEmptyState(context);
@@ -26,7 +31,11 @@ class RecentTransactions extends StatelessWidget {
           itemCount: transactions.length,
           itemBuilder: (context, index) {
             final transaction = transactions[index];
-            return _buildTransactionTile(context, transaction);
+            return _buildTransactionTile(
+              context,
+              transaction,
+              canShowHours: canShowHours,
+            );
           },
         ),
       ],
@@ -68,7 +77,11 @@ class RecentTransactions extends StatelessWidget {
     );
   }
 
-  Widget _buildTransactionTile(BuildContext context, Transaction transaction) {
+  Widget _buildTransactionTile(
+    BuildContext context,
+    Transaction transaction, {
+    required bool canShowHours,
+  }) {
     final theme = Theme.of(context);
     final currencyFormat = NumberFormat.currency(symbol: '\$');
     final dateFormat = DateFormat('MMM dd');
@@ -139,7 +152,12 @@ class RecentTransactions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              '${isIncome ? '+' : '-'}${currencyFormat.format(transaction.amount)}',
+              _formatAmount(
+                transaction.amount,
+                isIncome: isIncome,
+                currencyFormat: currencyFormat,
+                canShowHours: canShowHours,
+              ),
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: isIncome 
@@ -170,5 +188,25 @@ class RecentTransactions extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _formatAmount(
+    double amount, {
+    required bool isIncome,
+    required NumberFormat currencyFormat,
+    required bool canShowHours,
+  }) {
+    if (canShowHours) {
+      if (hourlyWage == null || hourlyWage! <= 0) {
+        return '--';
+      }
+      final signedHours = (isIncome ? 1 : -1) * (amount / hourlyWage!);
+      final formatted = NumberFormat('#,##0.##').format(signedHours.abs());
+      final sign = signedHours >= 0 ? '+' : '-';
+      return '$sign$formatted hrs';
+    }
+
+    final formatted = currencyFormat.format(amount);
+    return '${isIncome ? '+' : '-'}$formatted';
   }
 }

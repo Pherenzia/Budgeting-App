@@ -131,6 +131,11 @@ class UserProfileService {
     return await updateUserProfile(uid, {'monthlyBudget': budget});
   }
 
+  // Update hourly wage
+  Future<bool> updateHourlyWage(String uid, double? hourlyWage) async {
+    return await updateUserProfile(uid, {'hourlyWage': hourlyWage});
+  }
+
   // Update preferences
   Future<bool> updatePreferences(String uid, Map<String, dynamic> preferences) async {
     return await updateUserProfile(uid, {'preferences': preferences});

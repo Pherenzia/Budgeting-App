@@ -29,6 +29,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  bool _showAsHours = false;
+
   @override
   void initState() {
     super.initState();
@@ -112,6 +114,20 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: Consumer<BudgetProvider>(
         builder: (context, budgetProvider, child) {
+          final profile = context.watch<UserProfileProvider>().userProfile;
+          final hourlyWage = profile?.hourlyWage;
+          final hasValidWage = hourlyWage != null && hourlyWage > 0;
+
+          if (!hasValidWage && _showAsHours) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _showAsHours) {
+                setState(() => _showAsHours = false);
+              }
+            });
+          }
+
+          final showAsHours = hasValidWage ? _showAsHours : false;
+
           return CustomScrollView(
             slivers: [
               // App Bar with theme toggle and analytics
@@ -176,6 +192,32 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               
+              // Display Mode Toggle
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Card(
+                    elevation: 2,
+                    child: ListTile(
+                      title: const Text('Show amounts in hours'),
+                      subtitle: Text(
+                        hasValidWage
+                            ? 'Hourly wage: \$${hourlyWage!.toStringAsFixed(2)}/hr'
+                            : 'Set your hourly wage in your profile to enable this view.',
+                      ),
+                      trailing: Switch(
+                        value: showAsHours,
+                        onChanged: hasValidWage
+                            ? (value) {
+                                setState(() => _showAsHours = value);
+                              }
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              
               // Balance Card
               SliverToBoxAdapter(
                 child: Padding(
@@ -184,6 +226,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     balance: budgetProvider.balance,
                     income: budgetProvider.totalIncome,
                     expenses: budgetProvider.totalExpenses,
+                    showAsHours: showAsHours,
+                    hourlyWage: hourlyWage,
                   ),
                 ),
               ),
@@ -328,6 +372,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16.0),
                   child: RecentTransactions(
                     transactions: budgetProvider.recentTransactions,
+                    showAsHours: showAsHours,
+                    hourlyWage: hourlyWage,
                   ),
                 ),
               ),

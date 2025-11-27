@@ -17,6 +17,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   final _displayNameController = TextEditingController();
   final _bioController = TextEditingController();
   final _monthlyBudgetController = TextEditingController();
+  final _hourlyWageController = TextEditingController();
 
   @override
   void initState() {
@@ -30,6 +31,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       _displayNameController.text = profile.displayName ?? '';
       _bioController.text = profile.bio ?? '';
       _monthlyBudgetController.text = profile.monthlyBudget?.toString() ?? '';
+      _hourlyWageController.text = profile.hourlyWage != null
+          ? profile.hourlyWage!.toStringAsFixed(
+              profile.hourlyWage! % 1 == 0 ? 0 : 2,
+            )
+          : '';
     }
   }
 
@@ -38,6 +44,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _displayNameController.dispose();
     _bioController.dispose();
     _monthlyBudgetController.dispose();
+    _hourlyWageController.dispose();
     super.dispose();
   }
 
@@ -156,6 +163,28 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               final budget = double.tryParse(value);
                               if (budget == null || budget < 0) {
                                 return 'Please enter a valid amount';
+                              }
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Hourly Wage
+                        TextFormField(
+                          controller: _hourlyWageController,
+                          decoration: const InputDecoration(
+                            labelText: 'Hourly Wage',
+                            prefixIcon: Icon(Icons.timelapse),
+                            border: OutlineInputBorder(),
+                            helperText: 'Used to convert amounts into hours worked or spent',
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          validator: (value) {
+                            if (value != null && value.isNotEmpty) {
+                              final wage = double.tryParse(value);
+                              if (wage == null || wage <= 0) {
+                                return 'Please enter a positive number';
                               }
                             }
                             return null;
@@ -348,6 +377,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final displayName = _displayNameController.text.trim();
     final bio = _bioController.text.trim();
     final budgetText = _monthlyBudgetController.text.trim();
+    final wageText = _hourlyWageController.text.trim();
+    final profile = provider.userProfile;
 
     // Update display name
     if (displayName.isNotEmpty) {
@@ -365,6 +396,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (budget != null) {
         await provider.updateMonthlyBudget(budget);
       }
+    }
+
+    // Update hourly wage
+    if (wageText.isNotEmpty) {
+      final wage = double.tryParse(wageText);
+      if (wage != null) {
+        await provider.updateHourlyWage(wage);
+      }
+    } else if (profile?.hourlyWage != null) {
+      await provider.updateHourlyWage(null);
     }
 
     if (!mounted) return;

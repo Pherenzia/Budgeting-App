@@ -177,6 +177,39 @@ class UserProfileProvider with ChangeNotifier {
     }
   }
 
+  // Update hourly wage
+  Future<bool> updateHourlyWage(double? hourlyWage) async {
+    if (_userProfile == null) return false;
+
+    _setLoading(true);
+    _error = null;
+
+    try {
+      final success = await _profileService.updateHourlyWage(
+        _userProfile!.uid,
+        hourlyWage,
+      );
+
+      if (success) {
+        _userProfile = _userProfile!.copyWith(
+          hourlyWage: hourlyWage,
+          updatedAt: DateTime.now(),
+        );
+        notifyListeners();
+      } else {
+        _error = 'Failed to update hourly wage';
+      }
+
+      return success;
+    } catch (e) {
+      _error = 'Error updating hourly wage: ${e.toString()}';
+      debugPrint('Error updating hourly wage: $e');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   // Update date of birth
   Future<bool> updateDateOfBirth(DateTime dateOfBirth) async {
     if (_userProfile == null) return false;

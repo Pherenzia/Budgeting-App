@@ -5,6 +5,7 @@ import 'package:budgeting_app/models/recurring_transaction.dart';
 import 'package:budgeting_app/models/transaction.dart';
 import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
 import 'package:budgeting_app/screens/add_recurring_transaction_screen.dart';
+import 'package:budgeting_app/widgets/quick_add_subscription_sheet.dart';
 
 class RecurringTransactionsScreen extends StatefulWidget {
   const RecurringTransactionsScreen({super.key});
@@ -26,7 +27,6 @@ class _RecurringTransactionsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final currencyFormat = NumberFormat.currency(symbol: '\$');
 
     return Scaffold(
@@ -63,10 +63,24 @@ class _RecurringTransactionsScreenState
           );
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _navigateToAdd(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Add Recurring'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton.extended(
+            onPressed: () => _showQuickAddSheet(context),
+            icon: const Icon(Icons.bolt),
+            label: const Text('Quick Add'),
+            backgroundColor: Theme.of(context).colorScheme.secondary,
+            heroTag: 'quick_add',
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton.extended(
+            onPressed: () => _navigateToAdd(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Add Recurring'),
+            heroTag: 'add_recurring',
+          ),
+        ],
       ),
     );
   }
@@ -195,6 +209,17 @@ class _RecurringTransactionsScreenState
         onLongPress: () => _showDeleteDialog(context, recurring),
       ),
     );
+  }
+
+  void _showQuickAddSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const QuickAddSubscriptionSheet(),
+    ).then((_) {
+      context.read<RecurringTransactionProvider>().loadRecurringTransactions();
+    });
   }
 
   void _navigateToAdd(BuildContext context) {

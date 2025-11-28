@@ -5,14 +5,17 @@ import 'package:budgeting_app/models/recurring_transaction.dart';
 import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
 import 'package:budgeting_app/providers/auth_provider.dart';
 import 'package:budgeting_app/widgets/recurrence_calendar.dart';
+import 'package:budgeting_app/data/subscription_templates.dart';
 import 'package:intl/intl.dart';
 
 class AddRecurringTransactionScreen extends StatefulWidget {
   final RecurringTransaction? recurringTransaction; // For editing
+  final SubscriptionTemplate? initialTemplate; // For quick add from template
 
   const AddRecurringTransactionScreen({
     super.key,
     this.recurringTransaction,
+    this.initialTemplate,
   });
 
   @override
@@ -42,9 +45,27 @@ class _AddRecurringTransactionScreenState
     super.initState();
     if (isEditing) {
       _loadRecurringTransaction();
+    } else if (widget.initialTemplate != null) {
+      _loadFromTemplate();
     } else {
       _updateCategoryForType();
     }
+  }
+
+  void _loadFromTemplate() {
+    final template = widget.initialTemplate!;
+    final rt = template.toRecurringTransaction();
+    _titleController.text = rt.title;
+    _amountController.text = rt.amount.toString();
+    _noteController.text = rt.note ?? '';
+    _selectedType = rt.type;
+    _selectedCategory = rt.category;
+    _startDate = rt.startDate;
+    _endDate = rt.endDate;
+    _hasEndDate = rt.endDate != null;
+    _recurrenceType = rt.recurrenceType;
+    _recurrenceValueController.text = rt.recurrenceValue.toString();
+    _updateCategoryForType();
   }
 
   void _loadRecurringTransaction() {

@@ -1,7 +1,7 @@
 #!/bin/sh
 # This is a generated file; do not edit or check into version control.
-export "FLUTTER_ROOT=C:\Users\kaiga\flutter"
-export "FLUTTER_APPLICATION_PATH=C:\Users\kaiga\OneDrive\Desktop\Budgeting-App"
+export "FLUTTER_ROOT=C:\Users\Mitchell Riley\Desktop\SDKS\flutter"
+export "FLUTTER_APPLICATION_PATH=C:\Users\Mitchell Riley\Desktop\Budgeting\Budgeting-App"
 export "COCOAPODS_PARALLEL_CODE_SIGN=true"
 export "FLUTTER_TARGET=lib\main.dart"
 export "FLUTTER_BUILD_DIR=build"

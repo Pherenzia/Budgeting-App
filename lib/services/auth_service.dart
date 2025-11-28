@@ -10,10 +10,12 @@ class AuthService {
   late final GoogleSignIn _googleSignIn;
   
   AuthService() {
+    final clientId = dotenv.get('GOOGLE_CLIENT_ID');
+    debugPrint('Google Client ID loaded: ${clientId.substring(0, clientId.indexOf('-'))}-***.apps.googleusercontent.com');
     _googleSignIn = GoogleSignIn(
-      clientId: dotenv.get('GOOGLE_CLIENT_ID'),
-    scopes: ['email', 'profile'],
-  );
+      clientId: clientId,
+      scopes: ['email', 'profile'],
+    );
   }
   
   GoogleSignIn get googleSignIn => _googleSignIn;
@@ -34,6 +36,8 @@ class AuthService {
     try {
       // On web, use signInSilently which works better with Google Identity Services
       if (kIsWeb) {
+        debugPrint('Attempting Google Sign-In on web...');
+        debugPrint('Client ID: ${dotenv.get('GOOGLE_CLIENT_ID')}');
         // Try silent sign-in first
         GoogleSignInAccount? googleUser = await _googleSignIn.signInSilently();
         
@@ -102,8 +106,18 @@ class AuthService {
         
         return userCredential;
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       debugPrint('Error signing in with Google: $e');
+      debugPrint('Stack trace: $stackTrace');
+      // Check for specific error messages
+      final errorString = e.toString().toLowerCase();
+      if (errorString.contains('invalid_client') || errorString.contains('401')) {
+        debugPrint('❌ Invalid Client ID error. Please verify:');
+        debugPrint('   1. GOOGLE_CLIENT_ID in .env matches Firebase Console');
+        debugPrint('   2. Client ID in web/index.html matches .env');
+        debugPrint('   3. Google Sign-In is enabled in Firebase Console');
+        debugPrint('   4. Authorized domains include localhost in Firebase Console');
+      }
       return null;
     }
   }

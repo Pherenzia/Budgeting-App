@@ -1,6 +1,6 @@
 // This is a generated file; do not edit or check into version control.
-FLUTTER_ROOT=C:\Users\kaiga\flutter
-FLUTTER_APPLICATION_PATH=C:\Users\kaiga\OneDrive\Desktop\Budgeting-App
+FLUTTER_ROOT=C:\Users\Mitchell Riley\Desktop\SDKS\flutter
+FLUTTER_APPLICATION_PATH=C:\Users\Mitchell Riley\Desktop\Budgeting\Budgeting-App
 COCOAPODS_PARALLEL_CODE_SIGN=true
 FLUTTER_TARGET=lib\main.dart
 FLUTTER_BUILD_DIR=build

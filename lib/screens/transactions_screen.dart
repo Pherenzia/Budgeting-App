@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:budgeting_app/models/transaction.dart';
 import 'package:budgeting_app/providers/budget_provider.dart';
-import 'package:budgeting_app/widgets/recent_transactions.dart';
 
 class TransactionsScreen extends StatefulWidget {
   const TransactionsScreen({super.key});
@@ -193,17 +192,22 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         ),
       ),
       direction: DismissDirection.endToStart,
+      confirmDismiss: (direction) async {
+        return await _confirmDelete(context, transaction);
+      },
       onDismissed: (direction) {
         budgetProvider.deleteTransaction(transaction.id);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('Transaction deleted'),
+            duration: const Duration(seconds: 5),
             action: SnackBarAction(
               label: 'Undo',
               onPressed: () {
                 budgetProvider.addTransaction(transaction);
               },
             ),
+            backgroundColor: Colors.red,
           ),
         );
       },
@@ -270,6 +274,55 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             _showTransactionDetails(context, transaction);
           },
         ),
+      ),
+    );
+  }
+
+  Future<bool?> _confirmDelete(BuildContext context, Transaction transaction) async {
+    final currencyFormat = NumberFormat.currency(symbol: '\$');
+    final isIncome = transaction.type == TransactionType.income;
+    
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Transaction?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              transaction.title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${isIncome ? '+' : '-'}${currencyFormat.format(transaction.amount)}',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: isIncome ? Colors.green : Colors.red,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'This action cannot be undone. The budget will be updated immediately.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.red,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
   }

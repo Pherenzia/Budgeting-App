@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:budgeting_app/models/transaction.dart';
+import 'package:budgeting_app/providers/budget_provider.dart';
 
 class RecentTransactions extends StatelessWidget {
   final List<Transaction> transactions;
@@ -16,7 +18,6 @@ class RecentTransactions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final canShowHours = showAsHours && hourlyWage != null && hourlyWage! > 0;
 
     if (transactions.isEmpty) {
@@ -86,10 +87,42 @@ class RecentTransactions extends StatelessWidget {
     final currencyFormat = NumberFormat.currency(symbol: '\$');
     final dateFormat = DateFormat('MMM dd');
     final isIncome = transaction.type == TransactionType.income;
+    final budgetProvider = Provider.of<BudgetProvider>(context, listen: false);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
+    return Dismissible(
+      key: Key(transaction.id),
+      background: Container(
+        color: Colors.red,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16.0),
+        child: const Icon(
+          Icons.delete,
+          color: Colors.white,
+        ),
+      ),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (direction) async {
+        return await _confirmDelete(context, transaction);
+      },
+      onDismissed: (direction) {
+        budgetProvider.deleteTransaction(transaction.id);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Transaction deleted'),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () {
+                budgetProvider.addTransaction(transaction);
+              },
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      },
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         leading: Container(
           width: 48,
@@ -186,6 +219,56 @@ class RecentTransactions extends StatelessWidget {
             ),
           ],
         ),
+      ),
+      ),
+    );
+  }
+
+  Future<bool?> _confirmDelete(BuildContext context, Transaction transaction) async {
+    final currencyFormat = NumberFormat.currency(symbol: '\$');
+    final isIncome = transaction.type == TransactionType.income;
+    
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Transaction?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              transaction.title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${isIncome ? '+' : '-'}${currencyFormat.format(transaction.amount)}',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: isIncome ? Colors.green : Colors.red,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'This action cannot be undone. The budget will be updated immediately.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.red,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
   }

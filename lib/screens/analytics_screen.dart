@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:budgeting_app/providers/budget_provider.dart';
 import 'package:budgeting_app/widgets/expense_pie_chart.dart';
 import 'package:budgeting_app/models/transaction.dart' as budget_transaction;
+import 'package:budgeting_app/screens/category_transactions_screen.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
@@ -15,7 +16,6 @@ class AnalyticsScreen extends StatefulWidget {
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderStateMixin {
   late TabController _tabController;
-  DateTime _selectedDate = DateTime.now();
 
   @override
   void initState() {
@@ -117,6 +117,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
           const SizedBox(height: 16),
           ExpensePieChart(
             expensesByCategory: budgetProvider.expensesByCategory,
+            onCategoryTap: (category) => _navigateToCategoryTransactions(context, category),
           ),
           
           const SizedBox(height: 24),
@@ -137,7 +138,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
 
   Widget _buildSpendingTab(BuildContext context, BudgetProvider budgetProvider) {
     final theme = Theme.of(context);
-    final currencyFormat = NumberFormat.currency(symbol: '\$');
     
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -388,6 +388,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
                 ),
               ],
             ),
+            onTap: () => _navigateToCategoryTransactions(context, entry.key),
           );
         },
       ),
@@ -636,7 +637,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
     final weeklyData = List.generate(7, (index) {
       final date = DateTime.now().subtract(Duration(days: 6 - index));
       return {
-        'date': date as DateTime,
+        'date': date,
         'income': (index + 1) * 100.0, // Sample data
         'expenses': (index + 1) * 80.0, // Sample data
       };
@@ -739,6 +740,18 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
           ),
         ),
       ],
+    );
+  }
+
+  void _navigateToCategoryTransactions(
+    BuildContext context,
+    budget_transaction.TransactionCategory category,
+  ) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CategoryTransactionsScreen(category: category),
+      ),
     );
   }
 } 

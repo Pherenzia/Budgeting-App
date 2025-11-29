@@ -5,6 +5,7 @@ import 'package:budgeting_app/providers/budget_provider.dart';
 import 'package:budgeting_app/providers/auth_provider.dart';
 import 'package:budgeting_app/providers/user_profile_provider.dart';
 import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
+import 'package:budgeting_app/providers/category_budget_provider.dart';
 import 'package:budgeting_app/widgets/balance_card.dart';
 import 'package:budgeting_app/widgets/quick_actions.dart';
 import 'package:budgeting_app/widgets/recent_transactions.dart';
@@ -15,6 +16,8 @@ import 'package:budgeting_app/screens/analytics_screen.dart';
 import 'package:budgeting_app/screens/auth_screen.dart';
 import 'package:budgeting_app/screens/user_profile_screen.dart';
 import 'package:budgeting_app/screens/recurring_transactions_screen.dart';
+import 'package:budgeting_app/screens/category_budgets_screen.dart';
+import 'package:budgeting_app/widgets/quick_add_subscription_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onThemeToggle;
@@ -87,20 +90,27 @@ class _HomeScreenState extends State<HomeScreen> {
     final budgetProvider = context.read<BudgetProvider>();
     final profileProvider = context.read<UserProfileProvider>();
     final recurringProvider = context.read<RecurringTransactionProvider>();
+    final categoryBudgetProvider = context.read<CategoryBudgetProvider>();
     
     // Handle budget data changes
     budgetProvider.handleAuthStateChange(authProvider.user);
     
     // Handle user profile changes
     if (authProvider.user == null) {
-      // User logged out - clear profile
+      // User logged out - clear profile and category budgets
       profileProvider.clearProfile();
+      categoryBudgetProvider.clearAllData();
     } else {
       // User logged in - initialize profile
       profileProvider.initialize(authProvider.user!.uid);
       
       // Load recurring transactions
       recurringProvider.loadRecurringTransactions();
+      
+      // Load category budgets for current month
+      final now = DateTime.now();
+      categoryBudgetProvider.loadCategoryBudgets(now.year, now.month);
+      categoryBudgetProvider.loadBudgetConfigs();
       
       // Process recurring transactions
       _processRecurringTransactions();
@@ -297,6 +307,116 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      // Quick Add Subscriptions Button
+                      Card(
+                        elevation: 2,
+                        child: InkWell(
+                          onTap: () => _showQuickAddSubscriptions(context),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.secondary.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.bolt,
+                                    color: theme.colorScheme.secondary,
+                                    size: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Quick Add Subscriptions',
+                                        style: theme.textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Add common subscriptions quickly',
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_ios,
+                                  size: 16,
+                                  color: theme.colorScheme.onSurface.withOpacity(0.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      // Category Budgets Button
+                      Card(
+                        elevation: 2,
+                        child: InkWell(
+                          onTap: () => _navigateToCategoryBudgets(context),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.account_balance_wallet,
+                                    color: theme.colorScheme.primary,
+                                    size: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Category Budgets',
+                                        style: theme.textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Set spending limits by category',
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_ios,
+                                  size: 16,
+                                  color: theme.colorScheme.onSurface.withOpacity(0.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -448,6 +568,24 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(
         builder: (context) => const RecurringTransactionsScreen(),
       ),
+    );
+  }
+
+  void _navigateToCategoryBudgets(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const CategoryBudgetsScreen(),
+      ),
+    );
+  }
+
+  void _showQuickAddSubscriptions(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const QuickAddSubscriptionSheet(),
     );
   }
 } 

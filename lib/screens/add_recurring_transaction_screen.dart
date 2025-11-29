@@ -7,6 +7,8 @@ import 'package:budgeting_app/providers/auth_provider.dart';
 import 'package:budgeting_app/widgets/recurrence_calendar.dart';
 import 'package:budgeting_app/data/subscription_templates.dart';
 import 'package:intl/intl.dart';
+import 'package:budgeting_app/providers/budget_provider.dart';
+import 'package:flutter/foundation.dart';
 
 class AddRecurringTransactionScreen extends StatefulWidget {
   final RecurringTransaction? recurringTransaction; // For editing
@@ -454,6 +456,39 @@ class _AddRecurringTransactionScreenState
 
     if (mounted) {
       if (success) {
+        // After successfully saving, check if we should create a transaction immediately
+        if (!isEditing && _shouldCreateTransactionNow(recurringTransaction)) {
+          try {
+            final budgetProvider = context.read<BudgetProvider>();
+            final today = DateTime.now();
+            final transactionDate = DateTime(today.year, today.month, today.day);
+            
+            // Create the transaction for today
+            final transaction = recurringTransaction.toTransaction(date: transactionDate);
+            await budgetProvider.addTransaction(transaction);
+            
+            // Update the recurring transaction with lastProcessedDate to prevent duplicates
+            final updatedRecurring = recurringTransaction.copyWith(
+              lastProcessedDate: transactionDate,
+            );
+            await provider.updateRecurringTransaction(updatedRecurring);
+            
+            if (mounted) {
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Recurring transaction added and processed for today'),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            }
+            return; // Exit early since we already navigated
+          } catch (e) {
+            debugPrint('Error creating immediate transaction: $e');
+            // Continue to show success message even if immediate processing fails
+          }
+        }
+        
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -472,6 +507,56 @@ class _AddRecurringTransactionScreenState
         );
       }
     }
+  }
+
+  bool _shouldCreateTransactionNow(RecurringTransaction rt) {
+    if (!rt.isActive) return false;
+    
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final startDate = DateTime(rt.startDate.year, rt.startDate.month, rt.startDate.day);
+    
+    // Check if start date is today or in the past
+    if (startDate.isAfter(todayDate)) return false;
+    
+    // Check if we've already processed this transaction today
+    if (rt.lastProcessedDate != null) {
+      final lastProcessed = DateTime(
+        rt.lastProcessedDate!.year,
+        rt.lastProcessedDate!.month,
+        rt.lastProcessedDate!.day,
+      );
+      if (lastProcessed.isAtSameMomentAs(todayDate)) return false;
+    }
+    
+    // For monthly: check if today matches the recurrence day
+    if (rt.recurrenceType == RecurrenceType.monthly) {
+      // Handle edge case where day doesn't exist in current month (e.g., Feb 31)
+      final maxDayInMonth = DateTime(today.year, today.month + 1, 0).day;
+      final targetDay = rt.recurrenceValue > maxDayInMonth ? maxDayInMonth : rt.recurrenceValue;
+      
+      // If start date is today, create it
+      if (startDate.isAtSameMomentAs(todayDate)) {
+        return true;
+      }
+      
+      // If start date is in the past and today matches the recurrence day
+      if (startDate.isBefore(todayDate) && today.day == targetDay) {
+        return true;
+      }
+    }
+    
+    // For daily: check if today aligns with the recurrence pattern
+    if (rt.recurrenceType == RecurrenceType.daily) {
+      // If start date is today, create it
+      if (startDate.isAtSameMomentAs(todayDate)) return true;
+      
+      // Otherwise, check if today is a multiple of recurrenceValue days from start
+      final daysSinceStart = todayDate.difference(startDate).inDays;
+      return daysSinceStart >= 0 && daysSinceStart % rt.recurrenceValue == 0;
+    }
+    
+    return false;
   }
 }
 

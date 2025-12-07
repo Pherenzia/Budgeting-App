@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:budgeting_app/providers/auth_provider.dart';
@@ -421,10 +420,27 @@ class _AuthScreenState extends State<AuthScreen> {
         // Success - go back to home
         Navigator.of(context).pop();
       } else {
+        // Get Firebase error code if available
+        String errorMessage = authProvider.error ?? 'Authentication failed';
+        
+        // Try to extract Firebase error code from the error message
+        if (errorMessage.contains('[') && errorMessage.contains(']')) {
+          final startIndex = errorMessage.indexOf('[');
+          final endIndex = errorMessage.indexOf(']');
+          if (startIndex != -1 && endIndex != -1) {
+            final errorCode = errorMessage.substring(startIndex + 1, endIndex);
+            errorMessage = _getErrorMessage(errorCode);
+          }
+        }
+        
         setState(() {
-          _errorMessage = authProvider.error ?? 'Authentication failed';
+          _errorMessage = errorMessage;
         });
       }
+    } on FirebaseAuthException catch (e) {
+      setState(() {
+        _errorMessage = _getErrorMessage(e.code);
+      });
     } catch (e) {
       setState(() {
         _errorMessage = 'An error occurred. Please try again.';

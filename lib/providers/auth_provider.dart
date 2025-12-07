@@ -76,6 +76,11 @@ class AuthProvider with ChangeNotifier {
         notifyListeners();
         return false;
       }
+    } on FirebaseAuthException catch (e) {
+      _error = '[${e.code}] ${e.message}';
+      _setLoading(false);
+      notifyListeners();
+      return false;
     } catch (e) {
       _error = 'Failed to sign in: ${e.toString()}';
       _setLoading(false);
@@ -111,6 +116,11 @@ class AuthProvider with ChangeNotifier {
         notifyListeners();
         return false;
       }
+    } on FirebaseAuthException catch (e) {
+      _error = '[${e.code}] ${e.message}';
+      _setLoading(false);
+      notifyListeners();
+      return false;
     } catch (e) {
       _error = 'Failed to register: ${e.toString()}';
       _setLoading(false);

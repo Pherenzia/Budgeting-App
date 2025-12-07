@@ -8,8 +8,10 @@ import 'package:budgeting_app/providers/user_profile_provider.dart';
 import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
 import 'package:budgeting_app/providers/category_budget_provider.dart';
 import 'package:budgeting_app/providers/savings_budget_provider.dart';
+import 'package:budgeting_app/providers/savings_goal_provider.dart';
 import 'package:budgeting_app/widgets/balance_card.dart';
 import 'package:budgeting_app/widgets/savings_budget_card.dart';
+import 'package:budgeting_app/screens/savings_goals_screen.dart';
 import 'package:budgeting_app/widgets/quick_actions.dart';
 import 'package:budgeting_app/widgets/recent_transactions.dart';
 import 'package:budgeting_app/widgets/expense_pie_chart.dart';
@@ -48,6 +50,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final budgetProvider = context.read<BudgetProvider>();
       final profileProvider = context.read<UserProfileProvider>();
       final savingsBudgetProvider = context.read<SavingsBudgetProvider>();
+      final savingsGoalProvider = context.read<SavingsGoalProvider>();
       
       // Handle initial auth state
       budgetProvider.handleAuthStateChange(authProvider.user);
@@ -60,6 +63,9 @@ class _HomeScreenState extends State<HomeScreen> {
         final now = DateTime.now();
         savingsBudgetProvider.loadSavingsBudget(now.year, now.month);
         savingsBudgetProvider.loadSavingsBudgetConfig();
+        
+        // Load savings goals
+        savingsGoalProvider.loadSavingsGoals();
         
         // Process recurring transactions on startup
         _processRecurringTransactions();
@@ -103,6 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final recurringProvider = context.read<RecurringTransactionProvider>();
     final categoryBudgetProvider = context.read<CategoryBudgetProvider>();
     final savingsBudgetProvider = context.read<SavingsBudgetProvider>();
+    final savingsGoalProvider = context.read<SavingsGoalProvider>();
     
     // Handle budget data changes
     budgetProvider.handleAuthStateChange(authProvider.user);
@@ -113,6 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
       profileProvider.clearProfile();
       categoryBudgetProvider.clearAllData();
       savingsBudgetProvider.clearAllData();
+      savingsGoalProvider.clearAllData();
     } else {
       // User logged in - initialize profile
       profileProvider.initialize(authProvider.user!.uid);
@@ -124,6 +132,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final now = DateTime.now();
       categoryBudgetProvider.loadCategoryBudgets(now.year, now.month);
       categoryBudgetProvider.loadBudgetConfigs();
+      
+      // Load savings goals
+      savingsGoalProvider.loadSavingsGoals();
       savingsBudgetProvider.loadSavingsBudget(now.year, now.month);
       savingsBudgetProvider.loadSavingsBudgetConfig();
       
@@ -260,28 +271,57 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               
-              // Display Mode Toggle
+              // Calendar and Pie Chart Side by Side (moved to top)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                  child: Card(
-                    elevation: 2,
-                    child: ListTile(
-                      title: const Text('Show amounts in hours'),
-                      subtitle: Text(
-                        hasValidWage
-                            ? 'Hourly wage: \$${hourlyWage.toStringAsFixed(2)}/hr'
-                            : 'Set your hourly wage in your profile to enable this view.',
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Calendar - takes up left half
+                      Expanded(
+                        flex: 1,
+                        child: SizedBox(
+                          height: 350,
+                          child: const UpcomingRecurringCalendar(),
+                        ),
                       ),
-                      trailing: Switch(
-                        value: showAsHours,
-                        onChanged: hasValidWage
-                            ? (value) {
-                                setState(() => _showAsHours = value);
-                              }
-                            : null,
+                      const SizedBox(width: 16),
+                      // Pie Chart - takes up right half
+                      Expanded(
+                        flex: 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Expense Categories',
+                                  style: theme.textTheme.headlineSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (budgetProvider.expensesByCategory.isNotEmpty)
+                                  TextButton(
+                                    onPressed: () => _navigateToAnalytics(context),
+                                    child: Text(
+                                      'View Details',
+                                      style: theme.textTheme.labelLarge?.copyWith(
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            ExpensePieChart(
+                              expensesByCategory: budgetProvider.expensesByCategory,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -312,6 +352,238 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
+              
+              // Savings Goals Section
+              Consumer<SavingsGoalProvider>(
+                builder: (context, savingsGoalProvider, child) {
+                  final currencyFormat = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
+                  
+                  // Sort by deadline (soonest first), then take top 3
+                  final activeGoals = savingsGoalProvider.activeGoals.toList()
+                    ..sort((a, b) {
+                      // Goals with targetDate come first
+                      if (a.targetDate == null && b.targetDate == null) return 0;
+                      if (a.targetDate == null) return 1; // No date goes to end
+                      if (b.targetDate == null) return -1; // Has date comes first
+                      // Sort by date (soonest first)
+                      return a.targetDate!.compareTo(b.targetDate!);
+                    });
+                  final topGoals = activeGoals.take(3).toList();
+                  
+                  return SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Savings Goals',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (topGoals.isNotEmpty)
+                                TextButton(
+                                  onPressed: () => _navigateToSavingsGoals(context),
+                                  child: const Text('View All'),
+                                )
+                              else
+                                TextButton(
+                                  onPressed: () => _navigateToSavingsGoals(context),
+                                  child: const Text('Create Goal'),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          child: Card(
+                            elevation: 2,
+                            child: InkWell(
+                              onTap: topGoals.isEmpty ? () => _navigateToSavingsGoals(context) : null,
+                              borderRadius: BorderRadius.circular(12),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16.0),
+                                child: topGoals.isEmpty
+                                    ? Column(
+                                        children: [
+                                          Icon(
+                                            Icons.savings_outlined,
+                                            size: 48,
+                                            color: theme.colorScheme.onSurface.withOpacity(0.3),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Text(
+                                            'No Savings Goals Yet',
+                                            style: theme.textTheme.titleMedium?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Create your first savings goal to start tracking your progress!',
+                                            textAlign: TextAlign.center,
+                                            style: theme.textTheme.bodySmall?.copyWith(
+                                              color: theme.colorScheme.onSurface.withOpacity(0.6),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : Row(
+                                        children: [
+                                          for (int i = 0; i < topGoals.length; i++) ...[
+                                            if (i > 0)
+                                              VerticalDivider(
+                                                width: 1,
+                                                thickness: 1,
+                                                color: theme.colorScheme.outline.withOpacity(0.3),
+                                              ),
+                                            Expanded(
+                                              child: GestureDetector(
+                                                onTap: () => _navigateToSavingsGoals(context),
+                                                child: Padding(
+                                                  padding: EdgeInsets.symmetric(
+                                                    horizontal: i == 0 || i == topGoals.length - 1 ? 0 : 8,
+                                                  ),
+                                                  child: Column(
+                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    children: [
+                                                      // Circular Progress Indicator with Icon
+                                                      Stack(
+                                                        alignment: Alignment.center,
+                                                        children: [
+                                                          SizedBox(
+                                                            width: 60,
+                                                            height: 60,
+                                                            child: CircularProgressIndicator(
+                                                              value: topGoals[i].progressPercentage / 100.0,
+                                                              strokeWidth: 5,
+                                                              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                                                              valueColor: AlwaysStoppedAnimation<Color>(
+                                                                topGoals[i].isCompleted
+                                                                    ? Colors.green
+                                                                    : topGoals[i].isOnTrack
+                                                                        ? theme.colorScheme.primary
+                                                                        : Colors.orange,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          Column(
+                                                            mainAxisSize: MainAxisSize.min,
+                                                            children: [
+                                                              if (topGoals[i].icon != null)
+                                                                Text(
+                                                                  topGoals[i].icon!,
+                                                                  style: const TextStyle(fontSize: 20),
+                                                                )
+                                                              else
+                                                                Icon(
+                                                                  Icons.savings,
+                                                                  color: topGoals[i].isCompleted
+                                                                      ? Colors.green
+                                                                      : topGoals[i].isOnTrack
+                                                                          ? theme.colorScheme.primary
+                                                                          : Colors.orange,
+                                                                  size: 20,
+                                                                ),
+                                                              const SizedBox(height: 2),
+                                                              Text(
+                                                                '${topGoals[i].progressPercentage.toStringAsFixed(0)}%',
+                                                                style: theme.textTheme.bodySmall?.copyWith(
+                                                                  fontWeight: FontWeight.bold,
+                                                                  color: topGoals[i].isCompleted
+                                                                      ? Colors.green
+                                                                      : topGoals[i].isOnTrack
+                                                                          ? theme.colorScheme.primary
+                                                                          : Colors.orange,
+                                                                  fontSize: 9,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      const SizedBox(height: 8),
+                                                      // Goal Name
+                                                      Text(
+                                                        topGoals[i].name,
+                                                        style: theme.textTheme.bodyMedium?.copyWith(
+                                                          fontWeight: FontWeight.bold,
+                                                        ),
+                                                        textAlign: TextAlign.center,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      // Amount
+                                                      Text(
+                                                        currencyFormat.format(topGoals[i].currentAmount),
+                                                        style: theme.textTheme.titleSmall?.copyWith(
+                                                          fontWeight: FontWeight.bold,
+                                                          color: topGoals[i].isCompleted
+                                                              ? Colors.green
+                                                              : topGoals[i].isOnTrack
+                                                                  ? theme.colorScheme.primary
+                                                                  : Colors.orange,
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        'of ${currencyFormat.format(topGoals[i].targetAmount)}',
+                                                        style: theme.textTheme.bodySmall?.copyWith(
+                                                          color: theme.colorScheme.onSurface.withOpacity(0.6),
+                                                          fontSize: 10,
+                                                        ),
+                                                      ),
+                                                      if (topGoals[i].targetDate != null) ...[
+                                                        const SizedBox(height: 4),
+                                                        Row(
+                                                          mainAxisAlignment: MainAxisAlignment.center,
+                                                          children: [
+                                                            Icon(
+                                                              Icons.calendar_today,
+                                                              size: 12,
+                                                              color: theme.colorScheme.onSurface.withOpacity(0.6),
+                                                            ),
+                                                            const SizedBox(width: 4),
+                                                            Text(
+                                                              topGoals[i].daysRemaining != null && topGoals[i].daysRemaining! > 0
+                                                                  ? '${topGoals[i].daysRemaining}d'
+                                                                  : topGoals[i].daysRemaining == 0
+                                                                      ? 'Today'
+                                                                      : 'Overdue',
+                                                              style: theme.textTheme.bodySmall?.copyWith(
+                                                                color: topGoals[i].daysRemaining != null && topGoals[i].daysRemaining! < 0
+                                                                    ? Colors.red
+                                                                    : theme.colorScheme.onSurface.withOpacity(0.6),
+                                                                fontSize: 10,
+                                                                fontWeight: FontWeight.w500,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    ),
+                  );
+                },
+              ),
               
               // Quick Actions
               SliverToBoxAdapter(
@@ -488,6 +760,61 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      // Savings Goals Button
+                      Card(
+                        elevation: 2,
+                        child: InkWell(
+                          onTap: () => _navigateToSavingsGoals(context),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.savings,
+                                    color: Colors.green,
+                                    size: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Savings Goals',
+                                        style: theme.textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Track your savings progress',
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_ios,
+                                  size: 16,
+                                  color: theme.colorScheme.onSurface.withOpacity(0.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -505,61 +832,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: BudgetWarningsWidget(),
                   );
                 },
-              ),
-              
-              // Calendar and Pie Chart Side by Side
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Calendar - takes up left half
-                      Expanded(
-                        flex: 1,
-                        child: SizedBox(
-                          height: 350,
-                          child: const UpcomingRecurringCalendar(),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      // Pie Chart - takes up right half
-                      Expanded(
-                        flex: 1,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Expense Categories',
-                                  style: theme.textTheme.headlineSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                if (budgetProvider.expensesByCategory.isNotEmpty)
-                                  TextButton(
-                                    onPressed: () => _navigateToAnalytics(context),
-                                    child: Text(
-                                      'View Details',
-                                      style: theme.textTheme.labelLarge?.copyWith(
-                                        color: theme.colorScheme.primary,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            ExpensePieChart(
-                              expensesByCategory: budgetProvider.expensesByCategory,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
               
               // Recent Transactions Header
@@ -597,6 +869,32 @@ class _HomeScreenState extends State<HomeScreen> {
                     transactions: budgetProvider.recentTransactions,
                     showAsHours: showAsHours,
                     hourlyWage: hourlyWage,
+                  ),
+                ),
+              ),
+              
+              // Display Mode Toggle (moved to bottom)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+                  child: Card(
+                    elevation: 2,
+                    child: ListTile(
+                      title: const Text('Show amounts in hours'),
+                      subtitle: Text(
+                        hasValidWage
+                            ? 'Hourly wage: \$${hourlyWage.toStringAsFixed(2)}/hr'
+                            : 'Set your hourly wage in your profile to enable this view.',
+                      ),
+                      trailing: Switch(
+                        value: showAsHours,
+                        onChanged: hasValidWage
+                            ? (value) {
+                                setState(() => _showAsHours = value);
+                              }
+                            : null,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -679,6 +977,15 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => const CategoryBudgetsScreen(),
+      ),
+    );
+  }
+
+  void _navigateToSavingsGoals(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const SavingsGoalsScreen(),
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:budgeting_app/models/transaction.dart';
 import 'package:budgeting_app/providers/budget_provider.dart';
+import 'package:budgeting_app/screens/export_screen.dart';
 
 class TransactionsScreen extends StatefulWidget {
   const TransactionsScreen({super.key});
@@ -22,6 +23,22 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       appBar: AppBar(
         title: const Text('All Transactions'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.file_download),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ExportScreen(
+                    transactions: _getFilteredTransactions(
+                      context.read<BudgetProvider>().transactions,
+                    ),
+                  ),
+                ),
+              );
+            },
+            tooltip: 'Export',
+          ),
           IconButton(
             icon: const Icon(Icons.filter_list),
             onPressed: _showFilterDialog,

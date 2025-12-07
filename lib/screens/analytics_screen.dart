@@ -7,6 +7,7 @@ import 'package:budgeting_app/providers/category_budget_provider.dart';
 import 'package:budgeting_app/widgets/expense_pie_chart.dart';
 import 'package:budgeting_app/models/transaction.dart' as budget_transaction;
 import 'package:budgeting_app/screens/category_transactions_screen.dart';
+import 'package:budgeting_app/screens/export_screen.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
@@ -40,6 +41,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
         backgroundColor: theme.colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.file_download),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const ExportScreen(),
+                ),
+              );
+            },
+            tooltip: 'Export',
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [

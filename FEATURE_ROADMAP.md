@@ -1920,7 +1920,50 @@ class ForecastingService {
 
 ## Future Enhancements
 
-### 9. Multi-Account Support
+### 9. Calendar Design Improvements
+
+**Priority:** ⭐⭐⭐  
+**Complexity:** Medium  
+**Impact:** Medium - Better user experience and visual appeal
+
+#### Description
+Redesign the upcoming recurring transactions calendar widget on the home screen to improve its visual appearance and user experience. The current calendar implementation is functional but needs significant design improvements.
+
+#### Implementation Details
+
+**Current Issues:**
+- Calendar appearance is not visually appealing
+- Cell styling and layout need refinement
+- Color scheme and typography need improvement
+- Overall polish and modern design elements are lacking
+
+**Proposed Improvements:**
+- Modern, clean calendar design with better spacing and typography
+- Improved color scheme that matches app theme
+- Better visual indicators for days with events (income/expense dots)
+- Enhanced cell styling with subtle shadows and borders
+- Improved header design (if re-enabled)
+- Better visual feedback on interactions (hover, tap states)
+- Consider alternative calendar packages or custom design
+- Responsive design improvements for different screen sizes
+- Better integration with Material Design 3 guidelines
+
+**UI Components:**
+- Redesign `lib/widgets/upcoming_recurring_calendar.dart`
+- Consider creating custom calendar widget instead of using `calendar_view` package
+- Improve event indicators (income/expense dots) with better styling
+- Add smooth animations and transitions
+- Improve event details dialog design
+
+**Design Goals:**
+- Make calendar visually appealing and modern
+- Ensure it fits seamlessly with the rest of the app's design language
+- Improve readability and usability
+- Add subtle animations for better user experience
+
+---
+
+### 10. Multi-Account Support
 
 **Priority:** ⭐⭐  
 **Complexity:** High  
@@ -1975,7 +2018,7 @@ class Transaction {
 
 ---
 
-### 10. Expense Splitting
+### 11. Expense Splitting
 
 **Priority:** ⭐⭐  
 **Complexity:** High  
@@ -2016,7 +2059,7 @@ class Transaction {
 
 ---
 
-### 11. Receipt Scanning/OCR
+### 12. Receipt Scanning/OCR
 
 **Priority:** ⭐⭐  
 **Complexity:** High  
@@ -2057,7 +2100,7 @@ class ReceiptData {
 
 ---
 
-### 12. Advanced Insights Dashboard
+### 13. Advanced Insights Dashboard
 
 **Priority:** ⭐⭐  
 **Complexity:** Medium  
@@ -2257,14 +2300,16 @@ match /receipts/{userId}/{transactionId}/{allPaths=**} {
 8. ⭐⭐⭐ **Cash Flow Forecasting** - Planning tool
 
 ### Nice-to-Have (Future)
-9. ⭐⭐ **Multi-Account Support** - For users with multiple accounts
-10. ⭐⭐ **Expense Splitting** - Useful for shared expenses
-11. ⭐⭐ **Receipt Scanning/OCR** - Convenience feature
-12. ⭐⭐ **Advanced Insights Dashboard** - User engagement
+9. ⭐⭐⭐ **Calendar Design Improvements** - Better user experience and visual appeal
+10. ⭐⭐ **Multi-Account Support** - For users with multiple accounts
+11. ⭐⭐ **Expense Splitting** - Useful for shared expenses
+12. ⭐⭐ **Receipt Scanning/OCR** - Convenience feature
+13. ⭐⭐ **Advanced Insights Dashboard** - User engagement
 
 ---
 
 **Last Updated:** 2025-11-28  
 **Document Version:** 1.0.0  
 **Next Review:** After implementing Phase 1 features
+
 

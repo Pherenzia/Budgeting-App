@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import 'package:budgeting_app/providers/budget_provider.dart';
 import 'package:budgeting_app/providers/auth_provider.dart';
 import 'package:budgeting_app/providers/user_profile_provider.dart';
 import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
 import 'package:budgeting_app/providers/category_budget_provider.dart';
+import 'package:budgeting_app/providers/savings_budget_provider.dart';
 import 'package:budgeting_app/widgets/balance_card.dart';
+import 'package:budgeting_app/widgets/savings_budget_card.dart';
 import 'package:budgeting_app/widgets/quick_actions.dart';
 import 'package:budgeting_app/widgets/recent_transactions.dart';
 import 'package:budgeting_app/widgets/expense_pie_chart.dart';
@@ -18,6 +21,8 @@ import 'package:budgeting_app/screens/user_profile_screen.dart';
 import 'package:budgeting_app/screens/recurring_transactions_screen.dart';
 import 'package:budgeting_app/screens/category_budgets_screen.dart';
 import 'package:budgeting_app/widgets/quick_add_subscription_sheet.dart';
+import 'package:budgeting_app/widgets/budget_warnings_widget.dart';
+import 'package:budgeting_app/widgets/upcoming_recurring_calendar.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onThemeToggle;
@@ -42,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final authProvider = context.read<AuthProvider>();
       final budgetProvider = context.read<BudgetProvider>();
       final profileProvider = context.read<UserProfileProvider>();
+      final savingsBudgetProvider = context.read<SavingsBudgetProvider>();
       
       // Handle initial auth state
       budgetProvider.handleAuthStateChange(authProvider.user);
@@ -49,6 +55,11 @@ class _HomeScreenState extends State<HomeScreen> {
       // Handle initial profile state
       if (authProvider.user != null) {
         profileProvider.initialize(authProvider.user!.uid);
+        
+        // Load savings budget for current month
+        final now = DateTime.now();
+        savingsBudgetProvider.loadSavingsBudget(now.year, now.month);
+        savingsBudgetProvider.loadSavingsBudgetConfig();
         
         // Process recurring transactions on startup
         _processRecurringTransactions();
@@ -91,15 +102,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final profileProvider = context.read<UserProfileProvider>();
     final recurringProvider = context.read<RecurringTransactionProvider>();
     final categoryBudgetProvider = context.read<CategoryBudgetProvider>();
+    final savingsBudgetProvider = context.read<SavingsBudgetProvider>();
     
     // Handle budget data changes
     budgetProvider.handleAuthStateChange(authProvider.user);
     
     // Handle user profile changes
     if (authProvider.user == null) {
-      // User logged out - clear profile and category budgets
+      // User logged out - clear profile and budgets
       profileProvider.clearProfile();
       categoryBudgetProvider.clearAllData();
+      savingsBudgetProvider.clearAllData();
     } else {
       // User logged in - initialize profile
       profileProvider.initialize(authProvider.user!.uid);
@@ -107,10 +120,12 @@ class _HomeScreenState extends State<HomeScreen> {
       // Load recurring transactions
       recurringProvider.loadRecurringTransactions();
       
-      // Load category budgets for current month
+      // Load budgets for current month
       final now = DateTime.now();
       categoryBudgetProvider.loadCategoryBudgets(now.year, now.month);
       categoryBudgetProvider.loadBudgetConfigs();
+      savingsBudgetProvider.loadSavingsBudget(now.year, now.month);
+      savingsBudgetProvider.loadSavingsBudgetConfig();
       
       // Process recurring transactions
       _processRecurringTransactions();
@@ -148,14 +163,57 @@ class _HomeScreenState extends State<HomeScreen> {
                 backgroundColor: theme.colorScheme.surface,
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,
-                flexibleSpace: FlexibleSpaceBar(
-                  title: Text(
-                    'Budget Tracker',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                flexibleSpace: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    FlexibleSpaceBar(
+                      title: Text(
+                        'Budget Tracker',
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      centerTitle: true,
+                      titlePadding: const EdgeInsets.only(left: 0, right: 0, bottom: 16),
                     ),
-                  ),
-                  centerTitle: true,
+                    // Date in top left - Apple-style design
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      child: SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 0, 0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Day of week
+                              Text(
+                                DateFormat('EEEE').format(DateTime.now()),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                                  fontWeight: FontWeight.w400,
+                                  fontSize: 13,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              // Date
+                              Text(
+                                DateFormat('MMMM d').format(DateTime.now()),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: theme.colorScheme.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 16,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 actions: [
                   IconButton(
@@ -212,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: const Text('Show amounts in hours'),
                       subtitle: Text(
                         hasValidWage
-                            ? 'Hourly wage: \$${hourlyWage!.toStringAsFixed(2)}/hr'
+                            ? 'Hourly wage: \$${hourlyWage.toStringAsFixed(2)}/hr'
                             : 'Set your hourly wage in your profile to enable this view.',
                       ),
                       trailing: Switch(
@@ -241,6 +299,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+              
+              // Savings Budget Card
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: SavingsBudgetCard(
+                    showAsHours: showAsHours,
+                    hourlyWage: hourlyWage,
+                  ),
+                ),
+              ),
+              
+              const SliverToBoxAdapter(child: SizedBox(height: 12)),
               
               // Quick Actions
               SliverToBoxAdapter(
@@ -422,37 +493,69 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               
-              // Expense Categories Chart
+              // Budget Warnings Widget
+              Consumer2<CategoryBudgetProvider, BudgetProvider>(
+                builder: (context, categoryBudgetProvider, budgetProvider, child) {
+                  // Update spending whenever transactions change
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    categoryBudgetProvider.updateSpending(budgetProvider.transactions);
+                  });
+                  
+                  return const SliverToBoxAdapter(
+                    child: BudgetWarningsWidget(),
+                  );
+                },
+              ),
+              
+              // Calendar and Pie Chart Side by Side
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Expense Categories',
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (budgetProvider.expensesByCategory.isNotEmpty)
-                            TextButton(
-                              onPressed: () => _navigateToAnalytics(context),
-                              child: Text(
-                                'View Details',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ),
-                        ],
+                      // Calendar - takes up left half
+                      Expanded(
+                        flex: 1,
+                        child: SizedBox(
+                          height: 350,
+                          child: const UpcomingRecurringCalendar(),
+                        ),
                       ),
-                      const SizedBox(height: 16),
-                      ExpensePieChart(
-                        expensesByCategory: budgetProvider.expensesByCategory,
+                      const SizedBox(width: 16),
+                      // Pie Chart - takes up right half
+                      Expanded(
+                        flex: 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Expense Categories',
+                                  style: theme.textTheme.headlineSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (budgetProvider.expensesByCategory.isNotEmpty)
+                                  TextButton(
+                                    onPressed: () => _navigateToAnalytics(context),
+                                    child: Text(
+                                      'View Details',
+                                      style: theme.textTheme.labelLarge?.copyWith(
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            ExpensePieChart(
+                              expensesByCategory: budgetProvider.expensesByCategory,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

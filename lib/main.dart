@@ -9,6 +9,7 @@ import 'package:budgeting_app/providers/auth_provider.dart';
 import 'package:budgeting_app/providers/user_profile_provider.dart';
 import 'package:budgeting_app/providers/recurring_transaction_provider.dart';
 import 'package:budgeting_app/providers/category_budget_provider.dart';
+import 'package:budgeting_app/providers/savings_budget_provider.dart';
 import 'package:budgeting_app/services/auth_service.dart';
 import 'package:budgeting_app/screens/home_screen.dart';
 import 'package:budgeting_app/utils/app_theme.dart';
@@ -261,6 +262,9 @@ class _BudgetingAppState extends State<BudgetingApp> {
         ),
         ChangeNotifierProvider<CategoryBudgetProvider>(
           create: (_) => CategoryBudgetProvider(),
+        ),
+        ChangeNotifierProvider<SavingsBudgetProvider>(
+          create: (_) => SavingsBudgetProvider(),
         ),
       ],
       child: MaterialApp(

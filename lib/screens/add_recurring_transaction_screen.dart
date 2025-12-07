@@ -267,6 +267,7 @@ class _AddRecurringTransactionScreenState
               recurrenceValue: int.tryParse(_recurrenceValueController.text) ?? (_recurrenceType == RecurrenceType.monthly ? _startDate.day : 7),
               startDate: _startDate,
               endDate: _endDate,
+              transactionType: _selectedType,
               onRecurrenceTypeChanged: (type) {
                 setState(() {
                   _recurrenceType = type;

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:budgeting_app/models/recurring_transaction.dart';
+import 'package:budgeting_app/models/transaction.dart';
 
 class RecurrenceCalendar extends StatefulWidget {
   final RecurrenceType recurrenceType;
   final int recurrenceValue;
   final DateTime startDate;
   final DateTime? endDate;
+  final TransactionType transactionType;
   final ValueChanged<RecurrenceType> onRecurrenceTypeChanged;
   final ValueChanged<int> onRecurrenceValueChanged;
   final ValueChanged<DateTime> onStartDateChanged;
@@ -18,6 +20,7 @@ class RecurrenceCalendar extends StatefulWidget {
     required this.recurrenceValue,
     required this.startDate,
     this.endDate,
+    required this.transactionType,
     required this.onRecurrenceTypeChanged,
     required this.onRecurrenceValueChanged,
     required this.onStartDateChanged,
@@ -121,36 +124,11 @@ class _RecurrenceCalendarState extends State<RecurrenceCalendar> {
     return occurrences;
   }
 
-  // Check if a date is an occurrence date
-  bool _isOccurrenceDate(DateTime date) {
-    final dateOnly = DateTime(date.year, date.month, date.day);
-    final start = DateTime(_startDate.year, _startDate.month, _startDate.day);
-    final end = _endDate != null
-        ? DateTime(_endDate!.year, _endDate!.month, _endDate!.day)
-        : null;
-
-    if (dateOnly.isBefore(start)) return false;
-    if (end != null && dateOnly.isAfter(end)) return false;
-
-    if (_recurrenceType == RecurrenceType.daily) {
-      // Every X days
-      final daysSinceStart = dateOnly.difference(start).inDays;
-      return daysSinceStart >= 0 && daysSinceStart % _recurrenceValue == 0;
-    } else {
-      // Monthly - every Xth of the month
-      return dateOnly.day == _recurrenceValue;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final occurrences = _getFutureOccurrences();
     final today = DateTime.now();
-    final firstDay = DateTime(_displayedMonth.year, _displayedMonth.month, 1);
-    final lastDay = DateTime(_displayedMonth.year, _displayedMonth.month + 1, 0);
-    final firstDayOfWeek = firstDay.weekday;
-    final daysInMonth = lastDay.day;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -679,49 +657,36 @@ class _RecurrenceCalendarState extends State<RecurrenceCalendar> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Month Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                iconSize: 16,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                icon: const Icon(Icons.chevron_left, size: 14),
-                onPressed: () {
-                  setState(() {
-                    _displayedMonth = DateTime(
-                      _displayedMonth.year,
-                      _displayedMonth.month - 1,
-                    );
-                  });
-                },
-              ),
-              Expanded(
-                child: Text(
-                  DateFormat('MMM yyyy').format(_displayedMonth),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 11,
+          // Month Header with selector button
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  DateFormat('MMMM yyyy').format(_displayedMonth),
+                  style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    letterSpacing: -0.3,
                   ),
-                  textAlign: TextAlign.center,
                 ),
-              ),
-              IconButton(
-                iconSize: 16,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                icon: const Icon(Icons.chevron_right, size: 14),
-                onPressed: () {
-                  setState(() {
-                    _displayedMonth = DateTime(
-                      _displayedMonth.year,
-                      _displayedMonth.month + 1,
-                    );
-                  });
-                },
-              ),
-            ],
+                IconButton(
+                  onPressed: () => _showMonthPicker(context, theme),
+                  icon: Icon(
+                    Icons.calendar_month,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                  tooltip: 'Select month',
+                  padding: const EdgeInsets.all(6.0),
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 4),
           // Compact Calendar Grid
@@ -744,311 +709,309 @@ class _RecurrenceCalendarState extends State<RecurrenceCalendar> {
     int daysInMonth,
     DateTime today,
   ) {
-    final weekDays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-    final cells = <Widget>[];
-
-    // Add weekday headers - single letter
-    for (var day in weekDays) {
-      cells.add(
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Text(
-            day,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              fontSize: 9,
-              color: theme.colorScheme.onSurface.withOpacity(0.5),
-            ),
-          ),
-        ),
-      );
-    }
-
-    // Add empty cells for days before the first day of the month
-    for (int i = 1; i < firstDayOfWeek; i++) {
-      cells.add(const SizedBox());
-    }
-
-    // Add day cells
-    for (int day = 1; day <= daysInMonth; day++) {
-      final date = DateTime(_displayedMonth.year, _displayedMonth.month, day);
-      final dateOnly = DateTime(date.year, date.month, date.day);
-      final todayOnly = DateTime(today.year, today.month, today.day);
-      final isToday = dateOnly.isAtSameMomentAs(todayOnly);
-      
-      // Calculate if this date is an occurrence for the given pattern type
-      bool isOccurrence = false;
-      if (patternType == RecurrenceType.daily) {
-        // For daily pattern preview, show occurrences based on current recurrence value
-        final start = DateTime(_startDate.year, _startDate.month, _startDate.day);
-        final daysSinceStart = dateOnly.difference(start).inDays;
-        isOccurrence = daysSinceStart >= 0 && daysSinceStart % _recurrenceValue == 0;
-      } else {
-        // For monthly pattern, show if it's the selected day of month
-        isOccurrence = dateOnly.day == _recurrenceValue;
-      }
-      
-      final isPast = dateOnly.isBefore(todayOnly);
-      final isStartDate = dateOnly.isAtSameMomentAs(
-        DateTime(_startDate.year, _startDate.month, _startDate.day),
-      );
-
-      cells.add(
-        GestureDetector(
-          onTap: () {
-            setState(() {
-              // Set start date and update recurrence value if needed
-              widget.onStartDateChanged(date);
-              _startDate = date;
-              
-              if (patternType == RecurrenceType.monthly) {
-                _recurrenceValue = day;
-                widget.onRecurrenceValueChanged(_recurrenceValue);
-              }
-              
-              // Update displayed month if needed
-              if (date.month != _displayedMonth.month || date.year != _displayedMonth.year) {
-                _displayedMonth = DateTime(date.year, date.month);
-              }
-            });
-          },
-          child: Container(
-            margin: const EdgeInsets.all(0.5),
-            decoration: BoxDecoration(
-              color: isOccurrence && !isPast
-                  ? theme.colorScheme.primary.withOpacity(0.15)
-                  : isToday
-                      ? Colors.green.withOpacity(0.2)
-                      : Colors.transparent,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color: isToday
-                    ? Colors.green
-                    : isOccurrence && !isPast
-                        ? theme.colorScheme.primary.withOpacity(0.5)
-                        : Colors.transparent,
-                width: isToday ? 1.5 : (isOccurrence && !isPast ? 1 : 0),
-              ),
-            ),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    day.toString(),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 10,
-                      fontWeight: isToday || (isOccurrence && !isPast)
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                      color: isPast
-                          ? theme.colorScheme.onSurface.withOpacity(0.3)
-                          : isToday
-                              ? Colors.green.shade700
-                              : isOccurrence && !isPast
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  if (isStartDate)
-                    Container(
-                      width: 3,
-                      height: 3,
-                      margin: const EdgeInsets.only(top: 1),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 7,
-        childAspectRatio: 1.0,
-        crossAxisSpacing: 1,
-        mainAxisSpacing: 1,
-      ),
-      itemCount: cells.length,
-      itemBuilder: (context, index) => cells[index],
-    );
-  }
-
-  Widget _buildCalendarGrid(
-    ThemeData theme,
-    int firstDayOfWeek,
-    int daysInMonth,
-    DateTime today,
-  ) {
     final weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final cells = <Widget>[];
-
-    // Add weekday headers
-    for (var day in weekDays) {
-      cells.add(
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            day,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface.withOpacity(0.7),
-            ),
-          ),
-        ),
-      );
-    }
-
-    // Add empty cells for days before the first day of the month
-    for (int i = 1; i < firstDayOfWeek; i++) {
-      cells.add(const SizedBox());
-    }
-
-    // Add day cells
-    for (int day = 1; day <= daysInMonth; day++) {
-      final date = DateTime(_displayedMonth.year, _displayedMonth.month, day);
-      final dateOnly = DateTime(date.year, date.month, date.day);
-      final todayOnly = DateTime(today.year, today.month, today.day);
-      final isToday = dateOnly.isAtSameMomentAs(todayOnly);
-      final isOccurrence = _isOccurrenceDate(date);
-      final isPast = dateOnly.isBefore(todayOnly);
-      final isStartDate = dateOnly.isAtSameMomentAs(
-        DateTime(_startDate.year, _startDate.month, _startDate.day),
-      );
-      final isEndDate = _endDate != null &&
-          dateOnly.isAtSameMomentAs(
-            DateTime(_endDate!.year, _endDate!.month, _endDate!.day),
-          );
-
-      // Allow clicking dates to:
-      // - Set start date (any date)
-      // - Set day of month for monthly pattern (future dates)
-      final canSelectStart = true; // Can always select start date
-      final canSelectDay = _recurrenceType == RecurrenceType.monthly &&
-          dateOnly.isAfter(todayOnly.subtract(const Duration(days: 1)));
-
-      cells.add(
-        GestureDetector(
-          onTap: () {
-            setState(() {
-              // If clicking on a date in current month, update start date
-              if (date.year == _displayedMonth.year &&
-                  date.month == _displayedMonth.month) {
-                widget.onStartDateChanged(date);
-                _startDate = date;
-                
-                // If monthly pattern, also update recurrence value
-                if (_recurrenceType == RecurrenceType.monthly) {
-                  _recurrenceValue = day;
-                  widget.onRecurrenceValueChanged(_recurrenceValue);
-                }
-              }
-              
-              // For monthly pattern on future dates, set the day
-              if (canSelectDay) {
-                _recurrenceValue = day;
-                widget.onRecurrenceValueChanged(_recurrenceValue);
-              }
-            });
-          },
-          child: Container(
-            margin: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: isOccurrence && !isPast
-                  ? theme.colorScheme.primary.withOpacity(0.2)
-                  : isToday
-                      ? theme.colorScheme.primaryContainer.withOpacity(0.5)
-                      : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isToday
-                    ? theme.colorScheme.primary
-                    : isOccurrence && !isPast
-                        ? theme.colorScheme.primary
-                        : Colors.transparent,
-                width: isToday || isOccurrence ? 2 : 0,
-              ),
-            ),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    day.toString(),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: isToday || isOccurrence
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      color: isPast
-                          ? theme.colorScheme.onSurface.withOpacity(0.4)
-                          : isOccurrence
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.onSurface,
+    
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Weekday headers
+        Row(
+          children: weekDays.map((day) {
+            return Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4.0),
+                  child: Text(
+                    day,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                      color: theme.colorScheme.onSurface.withOpacity(0.6),
                     ),
                   ),
-                  if (isStartDate || isEndDate)
-                    Container(
-                      width: 4,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 2),
-                      decoration: BoxDecoration(
-                        color: isStartDate
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.error,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          }).toList(),
         ),
-      );
-    }
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 7,
-        childAspectRatio: 1.0,
-        crossAxisSpacing: 4,
-        mainAxisSpacing: 4,
-      ),
-      itemCount: cells.length,
-      itemBuilder: (context, index) => cells[index],
-    );
-  }
-
-  Widget _buildLegendItem(ThemeData theme, String label, Color color) {
-    return Row(
-      children: [
-        Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.3),
-            border: Border.all(color: color, width: 2),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: theme.textTheme.bodySmall,
-        ),
+        const SizedBox(height: 4),
+        // Calendar days
+        ...List.generate((daysInMonth + firstDayOfWeek - 1) ~/ 7 + 1, (weekIndex) {
+          return Row(
+            children: List.generate(7, (dayIndex) {
+              final dayNumber = weekIndex * 7 + dayIndex - firstDayOfWeek + 2;
+              
+              if (dayNumber < 1 || dayNumber > daysInMonth) {
+                // Empty cell for days outside the month
+                return Expanded(child: const SizedBox());
+              }
+              
+              final date = DateTime(_displayedMonth.year, _displayedMonth.month, dayNumber);
+              final dateOnly = DateTime(date.year, date.month, date.day);
+              final todayOnly = DateTime(today.year, today.month, today.day);
+              final isToday = dateOnly.isAtSameMomentAs(todayOnly);
+              final isPast = dateOnly.isBefore(todayOnly);
+              
+              // Calculate if this date is an occurrence for the given pattern type
+              bool isOccurrence = false;
+              if (patternType == RecurrenceType.daily) {
+                final start = DateTime(_startDate.year, _startDate.month, _startDate.day);
+                final daysSinceStart = dateOnly.difference(start).inDays;
+                isOccurrence = daysSinceStart >= 0 && daysSinceStart % _recurrenceValue == 0;
+              } else {
+                isOccurrence = dateOnly.day == _recurrenceValue;
+              }
+              
+              final isStartDate = dateOnly.isAtSameMomentAs(
+                DateTime(_startDate.year, _startDate.month, _startDate.day),
+              );
+              
+              return Expanded(
+                child: _buildDayCell(
+                  theme,
+                  dayNumber,
+                  isToday,
+                  isPast,
+                  isOccurrence,
+                  isStartDate,
+                  date,
+                  patternType,
+                ),
+              );
+            }),
+          );
+        }),
       ],
     );
   }
+
+  Widget _buildDayCell(
+    ThemeData theme,
+    int dayNumber,
+    bool isToday,
+    bool isPast,
+    bool isOccurrence,
+    bool isStartDate,
+    DateTime date,
+    RecurrenceType patternType,
+  ) {
+    // Determine cell color based on transaction type for occurrence dates
+    Color? occurrenceBackgroundColor;
+    Color? occurrenceBorderColor;
+    Color? occurrenceTextColor;
+    
+    if (isOccurrence && !isPast) {
+      if (widget.transactionType == TransactionType.income) {
+        // Income - green
+        occurrenceBackgroundColor = Colors.green.withOpacity(0.1);
+        occurrenceBorderColor = Colors.green.withOpacity(0.3);
+        occurrenceTextColor = Colors.green.shade700;
+      } else {
+        // Expense - red
+        occurrenceBackgroundColor = Colors.red.withOpacity(0.1);
+        occurrenceBorderColor = Colors.red.withOpacity(0.3);
+        occurrenceTextColor = Colors.red.shade700;
+      }
+    }
+    
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          widget.onStartDateChanged(date);
+          _startDate = date;
+          
+          if (patternType == RecurrenceType.monthly) {
+            _recurrenceValue = dayNumber;
+            widget.onRecurrenceValueChanged(_recurrenceValue);
+          }
+          
+          if (date.month != _displayedMonth.month || date.year != _displayedMonth.year) {
+            _displayedMonth = DateTime(date.year, date.month);
+          }
+        });
+      },
+      child: Container(
+        margin: const EdgeInsets.all(2),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(
+          color: isToday
+              ? theme.colorScheme.primaryContainer.withOpacity(0.5)
+              : occurrenceBackgroundColor ?? Colors.transparent,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: isToday
+                ? theme.colorScheme.primary
+                : occurrenceBorderColor ?? Colors.transparent,
+            width: isToday ? 1.5 : (isOccurrence && !isPast ? 1 : 0),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              dayNumber.toString(),
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                fontWeight: isToday || (isOccurrence && !isPast)
+                    ? FontWeight.w600
+                    : FontWeight.normal,
+                color: isPast
+                    ? theme.colorScheme.onSurface.withOpacity(0.4)
+                    : isToday
+                        ? theme.colorScheme.onPrimaryContainer
+                        : occurrenceTextColor ?? theme.colorScheme.onSurface,
+              ),
+            ),
+            if (isStartDate) ...[
+              const SizedBox(height: 2),
+              Container(
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showMonthPicker(BuildContext context, ThemeData theme) {
+    final now = DateTime.now();
+    final currentYear = now.year;
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          'Select Month',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                child: Text(
+                  _displayedMonth.year.toString(),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                  childAspectRatio: 2.5,
+                ),
+                itemCount: 12,
+                itemBuilder: (context, index) {
+                  final month = index + 1;
+                  final monthDate = DateTime(_displayedMonth.year, month);
+                  final isSelected = _displayedMonth.month == month;
+                  final isCurrentMonth = now.month == month && now.year == _displayedMonth.year;
+                  
+                  return InkWell(
+                    onTap: () {
+                      setState(() {
+                        _displayedMonth = monthDate;
+                      });
+                      Navigator.pop(context);
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? theme.colorScheme.primaryContainer
+                            : isCurrentMonth
+                                ? theme.colorScheme.surfaceVariant
+                                : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isSelected
+                              ? theme.colorScheme.primary
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          DateFormat('MMM').format(monthDate),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                            color: isSelected
+                                ? theme.colorScheme.onPrimaryContainer
+                                : theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    onPressed: () {
+                      setState(() {
+                        _displayedMonth = DateTime(_displayedMonth.year - 1, _displayedMonth.month);
+                      });
+                    },
+                    icon: Icon(
+                      Icons.chevron_left,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _displayedMonth = DateTime(currentYear, now.month);
+                      });
+                      Navigator.pop(context);
+                    },
+                    child: const Text('Current Month'),
+                  ),
+                  IconButton(
+                    onPressed: () {
+                      setState(() {
+                        _displayedMonth = DateTime(_displayedMonth.year + 1, _displayedMonth.month);
+                      });
+                    },
+                    icon: Icon(
+                      Icons.chevron_right,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
 }
+
 

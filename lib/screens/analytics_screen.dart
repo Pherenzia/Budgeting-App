@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:budgeting_app/providers/budget_provider.dart';
+import 'package:budgeting_app/providers/category_budget_provider.dart';
 import 'package:budgeting_app/widgets/expense_pie_chart.dart';
 import 'package:budgeting_app/models/transaction.dart' as budget_transaction;
 import 'package:budgeting_app/screens/category_transactions_screen.dart';
@@ -48,13 +49,18 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
           ],
         ),
       ),
-      body: Consumer<BudgetProvider>(
-        builder: (context, budgetProvider, child) {
+      body: Consumer2<BudgetProvider, CategoryBudgetProvider>(
+        builder: (context, budgetProvider, categoryBudgetProvider, child) {
+          // Update spending whenever transactions change
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            categoryBudgetProvider.updateSpending(budgetProvider.transactions);
+          });
+          
           return TabBarView(
             controller: _tabController,
             children: [
               _buildOverviewTab(context, budgetProvider),
-              _buildSpendingTab(context, budgetProvider),
+              _buildSpendingTab(context, budgetProvider, categoryBudgetProvider),
               _buildTrendsTab(context, budgetProvider),
             ],
           );
@@ -136,7 +142,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
     );
   }
 
-  Widget _buildSpendingTab(BuildContext context, BudgetProvider budgetProvider) {
+  Widget _buildSpendingTab(BuildContext context, BudgetProvider budgetProvider, CategoryBudgetProvider categoryBudgetProvider) {
     final theme = Theme.of(context);
     
     return SingleChildScrollView(
@@ -144,6 +150,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Budget vs Actual Comparison
+          _buildBudgetVsActualSection(context, budgetProvider, categoryBudgetProvider),
+          
+          const SizedBox(height: 24),
+          
           // Spending by Category
           Text(
             'Spending by Category',
@@ -633,15 +644,132 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
   Widget _buildWeeklyTrendChart(BuildContext context, BudgetProvider budgetProvider) {
     final theme = Theme.of(context);
     
-    // Generate sample weekly data (in a real app, you'd get this from the database)
-    final weeklyData = List.generate(7, (index) {
-      final date = DateTime.now().subtract(Duration(days: 6 - index));
-      return {
-        'date': date,
-        'income': (index + 1) * 100.0, // Sample data
-        'expenses': (index + 1) * 80.0, // Sample data
-      };
-    });
+    // Get expense categories
+    final expenseCategories = budget_transaction.Transaction.getExpenseCategories();
+    
+    // Get transactions for the last 12 weeks
+    final now = DateTime.now();
+    final weeksToShow = 12;
+    final weeks = <Map<String, dynamic>>[];
+    
+    // Calculate week start dates (Monday of each week)
+    for (int i = weeksToShow - 1; i >= 0; i--) {
+      final weekEnd = now.subtract(Duration(days: i * 7));
+      // Get Monday of this week
+      final daysFromMonday = weekEnd.weekday - 1;
+      final weekStart = weekEnd.subtract(Duration(days: daysFromMonday));
+      final weekEndDate = weekStart.add(const Duration(days: 6));
+      
+      weeks.add({
+        'weekStart': weekStart,
+        'weekEnd': weekEndDate,
+        'weekIndex': weeksToShow - 1 - i,
+      });
+    }
+    
+    // Get all expense transactions
+    final allTransactions = budgetProvider.transactions
+        .where((t) => t.type == budget_transaction.TransactionType.expense)
+        .toList();
+    
+    // Calculate spending per category per week
+    final categorySpendingByWeek = <budget_transaction.TransactionCategory, List<double>>{};
+    
+    for (final category in expenseCategories) {
+      categorySpendingByWeek[category] = List.filled(weeksToShow, 0.0);
+    }
+    
+    for (final transaction in allTransactions) {
+      // Find which week this transaction belongs to
+      for (int i = 0; i < weeks.length; i++) {
+        final week = weeks[i];
+        final weekStart = week['weekStart'] as DateTime;
+        final weekEnd = week['weekEnd'] as DateTime;
+        
+        if (transaction.date.isAfter(weekStart.subtract(const Duration(days: 1))) &&
+            transaction.date.isBefore(weekEnd.add(const Duration(days: 1)))) {
+          final currentSpending = categorySpendingByWeek[transaction.category] ?? List.filled(weeksToShow, 0.0);
+          currentSpending[i] += transaction.amount;
+          categorySpendingByWeek[transaction.category] = currentSpending;
+          break;
+        }
+      }
+    }
+    
+    // Filter out categories with no spending
+    final categoriesWithSpending = categorySpendingByWeek.entries
+        .where((entry) => entry.value.any((amount) => amount > 0))
+        .toList();
+    
+    if (categoriesWithSpending.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(32.0),
+          child: Column(
+            children: [
+              Icon(
+                Icons.trending_up,
+                size: 48,
+                color: theme.colorScheme.onSurface.withOpacity(0.5),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No spending data',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Add some expenses to see weekly trends by category',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withOpacity(0.7),
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    
+    // Color palette for categories
+    final colors = [
+      theme.colorScheme.primary,
+      theme.colorScheme.secondary,
+      theme.colorScheme.error,
+      theme.colorScheme.tertiary,
+      Colors.orange,
+      Colors.purple,
+      Colors.teal,
+      Colors.indigo,
+      Colors.pink,
+    ];
+    
+    // Build line chart data for each category
+    final lineBarsData = <LineChartBarData>[];
+    for (int i = 0; i < categoriesWithSpending.length; i++) {
+      final entry = categoriesWithSpending[i];
+      final spending = entry.value;
+      
+      lineBarsData.add(
+        LineChartBarData(
+          spots: spending.asMap().entries.map((entry) {
+            return FlSpot(entry.key.toDouble(), entry.value);
+          }).toList(),
+          isCurved: true,
+          color: colors[i % colors.length],
+          barWidth: 3,
+          dotData: FlDotData(show: false),
+          belowBarData: BarAreaData(show: false),
+        ),
+      );
+    }
+    
+    // Find max value for y-axis scaling
+    final maxValue = categorySpendingByWeek.values
+        .expand((list) => list)
+        .fold(0.0, (max, value) => value > max ? value : max);
     
     return Card(
       child: Padding(
@@ -649,17 +777,27 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
         child: Column(
           children: [
             Text(
-              'Weekly Trend',
+              'Weekly Trend by Category',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 16),
             SizedBox(
-              height: 200,
+              height: 250,
               child: LineChart(
                 LineChartData(
-                  gridData: FlGridData(show: false),
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: maxValue > 0 ? maxValue / 5 : 100,
+                    getDrawingHorizontalLine: (value) {
+                      return FlLine(
+                        color: theme.colorScheme.outline.withOpacity(0.2),
+                        strokeWidth: 1,
+                      );
+                    },
+                  ),
                   titlesData: FlTitlesData(
                     show: true,
                     rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -667,51 +805,85 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                                                 getTitlesWidget: (value, meta) {
-                           if (value.toInt() >= 0 && value.toInt() < weeklyData.length) {
-                             return Text(
-                               DateFormat('E').format(weeklyData[value.toInt()]['date'] as DateTime),
-                               style: theme.textTheme.bodySmall,
-                             );
-                           }
-                           return const Text('');
-                         },
+                        reservedSize: 40,
+                        interval: 1,
+                        getTitlesWidget: (value, meta) {
+                          final weekIndex = value.toInt();
+                          if (weekIndex >= 0 && weekIndex < weeks.length) {
+                            final week = weeks[weekIndex];
+                            final weekStart = week['weekStart'] as DateTime;
+                            final weekEnd = week['weekEnd'] as DateTime;
+                            
+                            // Format as "MMM d" - "MMM d" or just week number for compactness
+                            if (weekIndex % 2 == 0 || weekIndex == weeks.length - 1) {
+                              // Show date range for every other week and last week
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8.0),
+                                child: Text(
+                                  '${DateFormat('MMM d').format(weekStart)}\n${DateFormat('MMM d').format(weekEnd)}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 10,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              );
+                            }
+                            return const SizedBox.shrink();
+                          }
+                          return const Text('');
+                        },
                       ),
                     ),
-                    leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 50,
+                        interval: maxValue > 0 ? maxValue / 5 : 100,
+                        getTitlesWidget: (value, meta) {
+                          return Text(
+                            NumberFormat.currency(symbol: '\$', decimalDigits: 0).format(value),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 10,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                  borderData: FlBorderData(show: false),
-                  lineBarsData: [
-                                         LineChartBarData(
-                       spots: weeklyData.asMap().entries.map((entry) {
-                         return FlSpot(entry.key.toDouble(), entry.value['income'] as double);
-                       }).toList(),
-                       isCurved: true,
-                       color: theme.colorScheme.primary,
-                       barWidth: 3,
-                       dotData: FlDotData(show: false),
-                     ),
-                     LineChartBarData(
-                       spots: weeklyData.asMap().entries.map((entry) {
-                         return FlSpot(entry.key.toDouble(), entry.value['expenses'] as double);
-                       }).toList(),
-                       isCurved: true,
-                       color: theme.colorScheme.error,
-                       barWidth: 3,
-                       dotData: FlDotData(show: false),
-                     ),
-                  ],
+                  borderData: FlBorderData(
+                    show: true,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: theme.colorScheme.outline.withOpacity(0.3),
+                        width: 1,
+                      ),
+                      left: BorderSide(
+                        color: theme.colorScheme.outline.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  lineBarsData: lineBarsData,
+                  minY: 0,
+                  maxY: maxValue > 0 ? maxValue * 1.1 : 100, // Add 10% padding
                 ),
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _buildLegendItem(context, 'Income', theme.colorScheme.primary),
-                const SizedBox(width: 24),
-                _buildLegendItem(context, 'Expenses', theme.colorScheme.error),
-              ],
+            // Legend - wrap if too many categories
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 16,
+              runSpacing: 8,
+              children: categoriesWithSpending.asMap().entries.map((entry) {
+                final index = entry.key;
+                final categoryEntry = entry.value;
+                return _buildLegendItem(
+                  context,
+                  budget_transaction.Transaction.getCategoryName(categoryEntry.key),
+                  colors[index % colors.length],
+                );
+              }).toList(),
             ),
           ],
         ),
@@ -737,6 +909,196 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with TickerProviderSt
           label,
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurface.withOpacity(0.7),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBudgetVsActualSection(
+    BuildContext context,
+    BudgetProvider budgetProvider,
+    CategoryBudgetProvider categoryBudgetProvider,
+  ) {
+    final theme = Theme.of(context);
+    final currencyFormat = NumberFormat.currency(symbol: '\$');
+    final expenseCategories = budget_transaction.Transaction.getExpenseCategories();
+    
+    // Get categories with budgets
+    final budgetedCategories = expenseCategories.where((category) {
+      return categoryBudgetProvider.getBudgetLimit(category) > 0;
+    }).toList();
+    
+    if (budgetedCategories.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 48,
+                color: theme.colorScheme.onSurface.withOpacity(0.5),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'No Budgets Set',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Set category budgets to see budget vs actual comparison',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withOpacity(0.7),
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Budget vs Actual',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: budgetedCategories.length,
+            itemBuilder: (context, index) {
+              final category = budgetedCategories[index];
+              final budget = categoryBudgetProvider.getBudgetLimit(category);
+              final actual = categoryBudgetProvider.getCurrentSpending(category);
+              final variance = actual - budget;
+              final variancePercent = budget > 0 ? (variance / budget) * 100 : 0.0;
+              final isOverBudget = actual > budget;
+              
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer.withOpacity(0.3),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            budget_transaction.Transaction.getCategoryIcon(category),
+                            color: theme.colorScheme.primary,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                budget_transaction.Transaction.getCategoryName(category),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Text(
+                                    'Budget: ${currencyFormat.format(budget)}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    'Actual: ${currencyFormat.format(actual)}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: isOverBudget ? Colors.red : Colors.green,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: isOverBudget
+                                ? Colors.red.withOpacity(0.1)
+                                : Colors.green.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${variancePercent >= 0 ? '+' : ''}${variancePercent.toStringAsFixed(1)}%',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: isOverBudget ? Colors.red : Colors.green,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    // Progress bar showing budget vs actual
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: budget > 0 ? (actual / budget).clamp(0.0, 1.5) : 0.0,
+                              minHeight: 8,
+                              backgroundColor: theme.colorScheme.surfaceVariant,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                isOverBudget
+                                    ? Colors.red
+                                    : (actual / budget) >= 0.9
+                                        ? Colors.orange
+                                        : (actual / budget) >= 0.8
+                                            ? Colors.amber
+                                            : Colors.green,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: 80,
+                          child: Text(
+                            variance >= 0
+                                ? '+${currencyFormat.format(variance.abs())}'
+                                : '-${currencyFormat.format(variance.abs())}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: isOverBudget ? Colors.red : Colors.green,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (index < budgetedCategories.length - 1)
+                      const Divider(height: 24),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ],

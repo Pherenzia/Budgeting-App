@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'firebase_options.dart';
 import 'package:budgeting_app/providers/budget_provider.dart';
 import 'package:budgeting_app/providers/auth_provider.dart';
 import 'package:budgeting_app/providers/user_profile_provider.dart';
@@ -20,80 +19,33 @@ void main() async {
   
   // Load environment variables
   try {
-    // On web, the .env file must be in assets and loaded as an asset
-    // The file is listed in pubspec.yaml assets section
     await dotenv.load(fileName: ".env");
-    
-    // Debug: Check what was loaded
-    debugPrint('✅ Environment variables loaded successfully');
-    debugPrint('📋 Total variables loaded: ${dotenv.env.length}');
-    
-    // Print all variable names for debugging (not values for security)
-    if (dotenv.env.isNotEmpty) {
-      debugPrint('📋 All loaded variable names:');
-      dotenv.env.keys.forEach((key) {
-        debugPrint('   - $key');
-      });
-    } else {
-      debugPrint('⚠️ WARNING: No environment variables were loaded!');
-      debugPrint('⚠️ Check that .env file exists and is in pubspec.yaml assets');
-    }
-    
-    // Verify critical variables are present
-    final requiredVars = ['FIREBASE_WEB_API_KEY', 'FIREBASE_WEB_PROJECT_ID', 'GOOGLE_CLIENT_ID'];
+    final requiredVars = [
+      'FIREBASE_WEB_API_KEY',
+      'FIREBASE_WEB_APP_ID',
+      'FIREBASE_WEB_AUTH_DOMAIN',
+      'FIREBASE_WEB_MESSAGING_SENDER_ID',
+      'FIREBASE_WEB_PROJECT_ID',
+      'FIREBASE_WEB_STORAGE_BUCKET',
+      'GOOGLE_CLIENT_ID',
+    ];
     final missingVars = <String>[];
-    final foundVars = <String, String>{};
-    
-    for (var varName in requiredVars) {
-      // Try multiple ways to access the variable
-      String? value;
-      
-      // Method 1: Try dotenv.env map
-      value = dotenv.env[varName];
-      
-      // Method 2: Try dotenv.get() with fallback
-      if (value == null || value.isEmpty) {
-        try {
-          value = dotenv.get(varName, fallback: '');
-        } catch (_) {
-          value = null;
-        }
-      }
-      
-      if (value == null || value.isEmpty) {
-        debugPrint('❌ $varName: NOT FOUND in .env');
+
+    for (final varName in requiredVars) {
+      final value = dotenv.env[varName]?.trim() ?? '';
+      if (value.isEmpty ||
+          value.contains('your_') ||
+          value.contains('placeholder') ||
+          value.contains('YOUR_') ||
+          value.contains('PLACEHOLDER')) {
         missingVars.add(varName);
-      } else if (value.contains('your_') || value.contains('placeholder') || 
-                 value.contains('YOUR_') || value.contains('PLACEHOLDER')) {
-        debugPrint('❌ $varName: INVALID (placeholder value detected)');
-        missingVars.add(varName);
-      } else {
-        final preview = value.length > 15 ? '${value.substring(0, 15)}...' : value;
-        debugPrint('✅ $varName: FOUND ($preview)');
-        foundVars[varName] = value;
       }
     }
-    
+
     if (missingVars.isNotEmpty) {
-      debugPrint('❌ Missing variables: ${missingVars.join(", ")}');
-      debugPrint('📋 Total variables in .env: ${dotenv.env.length}');
-      if (dotenv.env.isNotEmpty) {
-        debugPrint('📋 All loaded env keys: ${dotenv.env.keys.join(", ")}');
-      } else {
-        debugPrint('❌ CRITICAL: No environment variables loaded at all!');
-        debugPrint('❌ This usually means:');
-        debugPrint('   1. .env file not bundled in web build - run "flutter clean" then rebuild');
-        debugPrint('   2. .env file not in pubspec.yaml assets section');
-        debugPrint('   3. File encoding issue - ensure UTF-8 encoding');
-      }
-      throw Exception('Missing or invalid environment variables: ${missingVars.join(", ")}\n'
-          'Found ${foundVars.length}/${requiredVars.length} required variables.\n'
-          'Total variables loaded: ${dotenv.env.length}\n'
-          'Check your .env file format. Variables should be: KEY=value (no spaces around =)\n'
-          'If 0 variables loaded, run: flutter clean && flutter pub get && flutter run');
+      throw Exception('Missing or invalid environment variables: ${missingVars.join(", ")}');
     }
   } catch (e) {
-    debugPrint('❌ Error loading .env file: $e');
     // Show error screen instead of crashing
     runApp(MaterialApp(
       home: Scaffold(
@@ -131,8 +83,9 @@ void main() async {
                     '• GOOGLE_CLIENT_ID\n'
                     '• FIREBASE_WEB_APP_ID\n'
                     '• FIREBASE_WEB_AUTH_DOMAIN\n'
+                  '• FIREBASE_WEB_MESSAGING_SENDER_ID\n'
                     '• FIREBASE_WEB_STORAGE_BUCKET\n\n'
-                    'See ENV_TEMPLATE.md for the complete template.\n'
+                    'See env.example for the complete template.\n'
                     'Get values from Firebase Console → Project Settings.',
                     textAlign: TextAlign.left,
                     style: TextStyle(fontSize: 12),
@@ -150,7 +103,7 @@ void main() async {
                     '1. Check your .env file in the project root\n'
                     '2. Ensure all FIREBASE_WEB_* variables are set\n'
                     '3. Get values from Firebase Console → Project Settings\n'
-                    '4. Run: powershell -File scripts/check_env.ps1',
+                    '4. Rebuild after updating the .env file',
                     textAlign: TextAlign.left,
                     style: TextStyle(fontSize: 12),
                   ),
@@ -165,11 +118,19 @@ void main() async {
   }
   
   try {
-    // Initialize Firebase
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    debugPrint('✅ Firebase initialized successfully');
+    if (kIsWeb) {
+      final options = FirebaseOptions(
+        apiKey: dotenv.get('FIREBASE_WEB_API_KEY'),
+        appId: dotenv.get('FIREBASE_WEB_APP_ID'),
+        authDomain: dotenv.get('FIREBASE_WEB_AUTH_DOMAIN'),
+        messagingSenderId: dotenv.get('FIREBASE_WEB_MESSAGING_SENDER_ID'),
+        projectId: dotenv.get('FIREBASE_WEB_PROJECT_ID'),
+        storageBucket: dotenv.get('FIREBASE_WEB_STORAGE_BUCKET'),
+      );
+      await Firebase.initializeApp(options: options);
+    } else {
+      await Firebase.initializeApp();
+    }
   } catch (e, stackTrace) {
     debugPrint('❌ Error initializing Firebase: $e');
     debugPrint('Stack trace: $stackTrace');
@@ -207,14 +168,6 @@ void main() async {
     ));
     return;
   }
-  
-  // Set preferred orientations (only for mobile platforms)
-  // Note: SystemChrome.setPreferredOrientations is not supported on web
-  // Uncomment for mobile builds:
-  // await SystemChrome.setPreferredOrientations([
-  //   DeviceOrientation.portraitUp,
-  //   DeviceOrientation.portraitDown,
-  // ]);
   
   runApp(const BudgetingApp());
 }

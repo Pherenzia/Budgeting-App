@@ -11,7 +11,6 @@ class AuthService {
   
   AuthService() {
     final clientId = dotenv.get('GOOGLE_CLIENT_ID');
-    debugPrint('Google Client ID loaded: ${clientId.substring(0, clientId.indexOf('-'))}-***.apps.googleusercontent.com');
     _googleSignIn = GoogleSignIn(
       clientId: clientId,
       scopes: ['email', 'profile'],
@@ -36,8 +35,6 @@ class AuthService {
     try {
       // On web, use signInSilently which works better with Google Identity Services
       if (kIsWeb) {
-        debugPrint('Attempting Google Sign-In on web...');
-        debugPrint('Client ID: ${dotenv.get('GOOGLE_CLIENT_ID')}');
         // Try silent sign-in first
         GoogleSignInAccount? googleUser = await _googleSignIn.signInSilently();
         
@@ -52,8 +49,6 @@ class AuthService {
 
         final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
 
-        debugPrint('Web Google auth - accessToken: ${googleAuth.accessToken != null ? "present" : "null"}, idToken: ${googleAuth.idToken != null ? "present" : "null"}');
-
         // Create a new credential
         // Note: GoogleSignIn on web often doesn't provide idToken
         // We must have at least one token
@@ -67,12 +62,8 @@ class AuthService {
           idToken: googleAuth.idToken,
         );
 
-        debugPrint('Created GoogleAuthProvider credential');
-
         // Sign in to Firebase with the credential
         final UserCredential userCredential = await _auth.signInWithCredential(credential);
-        
-        debugPrint('Firebase sign-in successful');
         
         // Create or update user profile
         if (userCredential.user != null) {

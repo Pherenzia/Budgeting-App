@@ -3,10 +3,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:budgeting_app/models/category_budget.dart';
 import 'package:budgeting_app/models/transaction.dart' as budget_transaction;
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class CategoryBudgetService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final EncryptionService _encryptionService = EncryptionService();
+  
+  // Fields to encrypt in category budgets
+  static const List<String> _encryptedBudgetFields = ['monthlyLimit'];
+  static const List<String> _encryptedConfigFields = ['defaultMonthlyLimit'];
 
   String? get userId => _auth.currentUser?.uid;
   bool get isAuthenticated => _auth.currentUser != null;
@@ -18,12 +24,18 @@ class CategoryBudgetService {
       return false;
     }
     try {
+      final data = budget.toMap();
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedBudgetFields)
+          : data;
+      
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('category_budgets')
           .doc(budget.id)
-          .set(budget.toMap());
+          .set(encryptedData);
       return true;
     } catch (e) {
       debugPrint('Error adding category budget: $e');
@@ -45,9 +57,14 @@ class CategoryBudgetService {
           .where('month', isEqualTo: month)
           .get();
       
-      return querySnapshot.docs
-          .map((doc) => CategoryBudget.fromMap(doc.data()))
-          .toList();
+      return querySnapshot.docs.map((doc) {
+        final data = doc.data();
+        // Decrypt data if encrypted
+        final decryptedData = _encryptionService.isInitialized
+            ? _encryptionService.decryptMap(data)
+            : data;
+        return CategoryBudget.fromMap(decryptedData);
+      }).toList();
     } catch (e) {
       debugPrint('Error getting category budgets: $e');
       return [];
@@ -67,9 +84,14 @@ class CategoryBudgetService {
           .where('isActive', isEqualTo: true)
           .get();
       
-      return querySnapshot.docs
-          .map((doc) => CategoryBudgetConfig.fromMap(doc.data()))
-          .toList();
+      return querySnapshot.docs.map((doc) {
+        final data = doc.data();
+        // Decrypt data if encrypted
+        final decryptedData = _encryptionService.isInitialized
+            ? _encryptionService.decryptMap(data)
+            : data;
+        return CategoryBudgetConfig.fromMap(decryptedData);
+      }).toList();
     } catch (e) {
       debugPrint('Error getting category budget configs: $e');
       return [];
@@ -83,12 +105,18 @@ class CategoryBudgetService {
       return false;
     }
     try {
+      final data = config.toMap();
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedConfigFields)
+          : data;
+      
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('category_budget_configs')
           .doc(config.id)
-          .set(config.toMap(), SetOptions(merge: true));
+          .set(encryptedData, SetOptions(merge: true));
       return true;
     } catch (e) {
       debugPrint('Error updating category budget config: $e');

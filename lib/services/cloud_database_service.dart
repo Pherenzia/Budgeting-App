@@ -2,10 +2,19 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:budgeting_app/models/transaction.dart' as budget_transaction;
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class CloudDatabaseService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final EncryptionService _encryptionService = EncryptionService();
+  
+  // Fields to encrypt in transactions
+  static const List<String> _encryptedTransactionFields = [
+    'title',
+    'note',
+    'amount',
+  ];
 
   // Get user ID
   String? get userId => _auth.currentUser?.uid;
@@ -18,12 +27,8 @@ class CloudDatabaseService {
     if (!isAuthenticated) return;
 
     try {
-      await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(transaction.id)
-          .set({
+      // Convert transaction to map
+      final data = {
         'id': transaction.id,
         'title': transaction.title,
         'amount': transaction.amount,
@@ -33,7 +38,19 @@ class CloudDatabaseService {
         'note': transaction.note,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedTransactionFields)
+          : data;
+      
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('transactions')
+          .doc(transaction.id)
+          .set(encryptedData);
     } catch (e) {
       debugPrint('Error adding transaction to cloud: $e');
     }
@@ -44,12 +61,8 @@ class CloudDatabaseService {
     if (!isAuthenticated) return;
 
     try {
-      await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(transaction.id)
-          .update({
+      // Convert transaction to map
+      final data = {
         'title': transaction.title,
         'amount': transaction.amount,
         'type': transaction.type.index,
@@ -57,7 +70,19 @@ class CloudDatabaseService {
         'date': transaction.date.toIso8601String(),
         'note': transaction.note,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedTransactionFields)
+          : data;
+      
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('transactions')
+          .doc(transaction.id)
+          .update(encryptedData);
     } catch (e) {
       debugPrint('Error updating transaction in cloud: $e');
     }
@@ -93,14 +118,22 @@ class CloudDatabaseService {
 
       return querySnapshot.docs.map((doc) {
         final data = doc.data();
+        
+        // Decrypt data if encrypted
+        final decryptedData = _encryptionService.isInitialized
+            ? _encryptionService.decryptMap(data)
+            : data;
+        
         return budget_transaction.Transaction(
-          id: data['id'],
-          title: data['title'],
-          amount: data['amount'].toDouble(),
-          type: budget_transaction.TransactionType.values[data['type']],
-          category: budget_transaction.TransactionCategory.values[data['category']],
-          date: DateTime.parse(data['date']),
-          note: data['note'],
+          id: decryptedData['id'],
+          title: decryptedData['title'] ?? '',
+          amount: (decryptedData['amount'] is String)
+              ? _encryptionService.decryptNumber(decryptedData['amount'])
+              : (decryptedData['amount'] as num).toDouble(),
+          type: budget_transaction.TransactionType.values[decryptedData['type']],
+          category: budget_transaction.TransactionCategory.values[decryptedData['category']],
+          date: DateTime.parse(decryptedData['date']),
+          note: decryptedData['note'],
         );
       }).toList();
     } catch (e) {
@@ -267,14 +300,22 @@ class CloudDatabaseService {
           .map((querySnapshot) {
         return querySnapshot.docs.map((doc) {
           final data = doc.data();
+          
+          // Decrypt data if encrypted
+          final decryptedData = _encryptionService.isInitialized
+              ? _encryptionService.decryptMap(data)
+              : data;
+          
           return budget_transaction.Transaction(
-            id: data['id'],
-            title: data['title'],
-            amount: data['amount'].toDouble(),
-            type: budget_transaction.TransactionType.values[data['type']],
-            category: budget_transaction.TransactionCategory.values[data['category']],
-            date: DateTime.parse(data['date']),
-            note: data['note'],
+            id: decryptedData['id'],
+            title: decryptedData['title'] ?? '',
+            amount: (decryptedData['amount'] is String)
+                ? _encryptionService.decryptNumber(decryptedData['amount'])
+                : (decryptedData['amount'] as num).toDouble(),
+            type: budget_transaction.TransactionType.values[decryptedData['type']],
+            category: budget_transaction.TransactionCategory.values[decryptedData['category']],
+            date: DateTime.parse(decryptedData['date']),
+            note: decryptedData['note'],
           );
         }).toList();
       });

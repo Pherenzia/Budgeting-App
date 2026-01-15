@@ -3,10 +3,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:budgeting_app/models/recurring_transaction.dart';
 import 'package:budgeting_app/models/transaction.dart' as budget_transaction;
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class RecurringTransactionService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final EncryptionService _encryptionService = EncryptionService();
+  
+  // Fields to encrypt in recurring transactions
+  static const List<String> _encryptedRecurringFields = [
+    'title',
+    'amount',
+    'note',
+  ];
 
   // Get user ID
   String? get userId => _auth.currentUser?.uid;
@@ -23,13 +32,18 @@ class RecurringTransactionService {
 
     try {
       final data = recurringTransaction.toMap();
-      debugPrint('Adding recurring transaction with data: $data');
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedRecurringFields)
+          : data;
+      
+      debugPrint('Adding recurring transaction with data: $encryptedData');
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('recurring_transactions')
           .doc(recurringTransaction.id)
-          .set(data);
+          .set(encryptedData);
       return true;
     } catch (e) {
       debugPrint('Error adding recurring transaction: $e');
@@ -50,9 +64,14 @@ class RecurringTransactionService {
           .orderBy('createdAt', descending: true)
           .get();
 
-      return querySnapshot.docs
-          .map((doc) => RecurringTransaction.fromMap(doc.data()))
-          .toList();
+      return querySnapshot.docs.map((doc) {
+        final data = doc.data();
+        // Decrypt data if encrypted
+        final decryptedData = _encryptionService.isInitialized
+            ? _encryptionService.decryptMap(data)
+            : data;
+        return RecurringTransaction.fromMap(decryptedData);
+      }).toList();
     } catch (e) {
       debugPrint('Error getting recurring transactions: $e');
       return [];
@@ -74,12 +93,18 @@ class RecurringTransactionService {
 
     try {
       final updated = recurringTransaction.copyWith(updatedAt: DateTime.now());
+      final data = updated.toMap();
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedRecurringFields)
+          : data;
+      
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('recurring_transactions')
           .doc(recurringTransaction.id)
-          .set(updated.toMap(), SetOptions(merge: true));
+          .set(encryptedData, SetOptions(merge: true));
       return true;
     } catch (e) {
       debugPrint('Error updating recurring transaction: $e');
@@ -119,14 +144,21 @@ class RecurringTransactionService {
       
       return querySnapshot.docs.map((doc) {
         final data = doc.data();
+        // Decrypt data if encrypted (transactions are also encrypted)
+        final decryptedData = _encryptionService.isInitialized
+            ? _encryptionService.decryptMap(data)
+            : data;
+        
         return budget_transaction.Transaction(
-          id: data['id'],
-          title: data['title'],
-          amount: (data['amount'] as num).toDouble(),
-          type: budget_transaction.TransactionType.values[data['type']],
-          category: budget_transaction.TransactionCategory.values[data['category']],
-          date: DateTime.parse(data['date']),
-          note: data['note'],
+          id: decryptedData['id'],
+          title: decryptedData['title'] ?? '',
+          amount: (decryptedData['amount'] is String)
+              ? _encryptionService.decryptNumber(decryptedData['amount'])
+              : (decryptedData['amount'] as num).toDouble(),
+          type: budget_transaction.TransactionType.values[decryptedData['type']],
+          category: budget_transaction.TransactionCategory.values[decryptedData['category']],
+          date: DateTime.parse(decryptedData['date']),
+          note: decryptedData['note'],
         );
       }).toList();
     } catch (e) {

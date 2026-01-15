@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:budgeting_app/services/auth_service.dart';
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
@@ -17,11 +18,46 @@ class AuthProvider with ChangeNotifier {
 
   // Initialize auth state
   void initialize() {
-    _authService.authStateChanges.listen((User? user) {
+    _authService.authStateChanges.listen((User? user) async {
+      if (user == null) {
+        // User logged out - clear encryption keys
+        await EncryptionService().clearKeys();
+      }
       _user = user;
       _error = null;
       notifyListeners();
     });
+  }
+  
+  // Initialize encryption (try local first, then password)
+  Future<bool> initializeEncryption({String? password}) async {
+    if (_user == null) return false;
+    
+    try {
+      // Try to load from local storage first (faster)
+      final encryptionService = EncryptionService();
+      final loadedFromLocal = await encryptionService.initializeFromLocal();
+      
+      if (loadedFromLocal) {
+        debugPrint('✅ Encryption initialized from local storage');
+        return true;
+      }
+      
+      // If not available locally and password provided, initialize with password
+      if (password != null) {
+        await encryptionService.initializeFromPassword(password, _user!.uid);
+        debugPrint('✅ Encryption initialized with password');
+        return true;
+      }
+      
+      // For Google Sign-In, we'll need a different approach
+      // For now, return false to indicate encryption needs password
+      debugPrint('⚠️ Encryption requires password for initialization');
+      return false;
+    } catch (e) {
+      debugPrint('❌ Error initializing encryption: $e');
+      return false;
+    }
   }
 
   // Sign in with Google
@@ -34,6 +70,11 @@ class AuthProvider with ChangeNotifier {
       
       if (userCredential != null) {
         _user = userCredential.user;
+        
+        // For Google Sign-In, try to initialize from local storage
+        // If that fails, user will be prompted for encryption password in HomeScreen
+        await initializeEncryption();
+        
         _setLoading(false);
         notifyListeners();
         return true;
@@ -67,6 +108,10 @@ class AuthProvider with ChangeNotifier {
       
       if (userCredential != null) {
         _user = userCredential.user;
+        
+        // Initialize encryption with password
+        await initializeEncryption(password: password);
+        
         _setLoading(false);
         notifyListeners();
         return true;
@@ -107,6 +152,10 @@ class AuthProvider with ChangeNotifier {
       
       if (userCredential != null) {
         _user = userCredential.user;
+        
+        // Initialize encryption with password (first time setup)
+        await initializeEncryption(password: password);
+        
         _setLoading(false);
         notifyListeners();
         return true;
@@ -145,6 +194,10 @@ class AuthProvider with ChangeNotifier {
     
     try {
       await _authService.signOut();
+      
+      // Clear encryption keys on logout
+      await EncryptionService().clearKeys();
+      
       _user = null;
       _error = null;
     } catch (e) {

@@ -2,10 +2,20 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:budgeting_app/models/user_profile.dart';
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class UserProfileService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final EncryptionService _encryptionService = EncryptionService();
+  
+  // Fields to encrypt in user profile
+  static const List<String> _encryptedProfileFields = [
+    'bio',
+    'dateOfBirth',
+    'monthlyBudget',
+    'hourlyWage',
+  ];
 
   // Get current user ID
   String? get currentUserId => _auth.currentUser?.uid;
@@ -19,7 +29,12 @@ class UserProfileService {
         .map((snapshot) {
           if (!snapshot.exists) return null;
           try {
-            return UserProfile.fromMap(snapshot.data()!);
+            final data = snapshot.data()!;
+            // Decrypt data if encrypted
+            final decryptedData = _encryptionService.isInitialized
+                ? _encryptionService.decryptMap(data)
+                : data;
+            return UserProfile.fromMap(decryptedData);
           } catch (e) {
             debugPrint('Error parsing user profile: $e');
             return null;
@@ -44,7 +59,13 @@ class UserProfileService {
         return null;
       }
       
-      return UserProfile.fromMap(doc.data()!);
+      final data = doc.data()!;
+      // Decrypt data if encrypted
+      final decryptedData = _encryptionService.isInitialized
+          ? _encryptionService.decryptMap(data)
+          : data;
+      
+      return UserProfile.fromMap(decryptedData);
     } catch (e) {
       debugPrint('Error getting user profile: $e');
       return null;
@@ -54,10 +75,16 @@ class UserProfileService {
   // Create user profile
   Future<bool> createUserProfile(UserProfile profile) async {
     try {
+      final data = profile.toMap();
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedProfileFields)
+          : data;
+      
       await _firestore
           .collection('users')
           .doc(profile.uid)
-          .set(profile.toMap());
+          .set(encryptedData);
       
       return true;
     } catch (e) {
@@ -72,10 +99,15 @@ class UserProfileService {
       // Add timestamp
       updates['updatedAt'] = FieldValue.serverTimestamp();
       
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedUpdates = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(updates, _encryptedProfileFields)
+          : updates;
+      
       await _firestore
           .collection('users')
           .doc(uid)
-          .update(updates);
+          .update(encryptedUpdates);
       
       return true;
     } catch (e) {
@@ -121,17 +153,17 @@ class UserProfileService {
     return await updateUserProfile(uid, {'bio': bio});
   }
 
-  // Update currency preference
+  // Update currency preference (not encrypted - not sensitive)
   Future<bool> updateCurrency(String uid, String currency) async {
     return await updateUserProfile(uid, {'currency': currency});
   }
 
-  // Update monthly budget
+  // Update monthly budget (encrypted)
   Future<bool> updateMonthlyBudget(String uid, double budget) async {
     return await updateUserProfile(uid, {'monthlyBudget': budget});
   }
 
-  // Update hourly wage
+  // Update hourly wage (encrypted)
   Future<bool> updateHourlyWage(String uid, double? hourlyWage) async {
     return await updateUserProfile(uid, {'hourlyWage': hourlyWage});
   }
@@ -141,7 +173,7 @@ class UserProfileService {
     return await updateUserProfile(uid, {'preferences': preferences});
   }
 
-  // Update date of birth
+  // Update date of birth (encrypted)
   Future<bool> updateDateOfBirth(String uid, DateTime dateOfBirth) async {
     return await updateUserProfile(uid, {
       'dateOfBirth': dateOfBirth.toIso8601String(),

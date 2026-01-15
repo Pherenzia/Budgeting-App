@@ -2,10 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:budgeting_app/models/savings_budget.dart';
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class SavingsBudgetService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final EncryptionService _encryptionService = EncryptionService();
+  
+  // Fields to encrypt in savings budgets
+  static const List<String> _encryptedBudgetFields = ['targetAmount', 'actualSavings'];
+  static const List<String> _encryptedConfigFields = ['defaultMonthlyTarget'];
 
   String? get userId => _auth.currentUser?.uid;
   bool get isAuthenticated => _auth.currentUser != null;
@@ -17,12 +23,18 @@ class SavingsBudgetService {
       return false;
     }
     try {
+      final data = budget.toMap();
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedBudgetFields)
+          : data;
+      
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('savings_budgets')
           .doc(budget.id)
-          .set(budget.toMap());
+          .set(encryptedData);
       return true;
     } catch (e) {
       debugPrint('Error adding savings budget: $e');
@@ -49,7 +61,13 @@ class SavingsBudgetService {
         return null;
       }
       
-      return SavingsBudget.fromMap(querySnapshot.docs.first.data());
+      final data = querySnapshot.docs.first.data();
+      // Decrypt data if encrypted
+      final decryptedData = _encryptionService.isInitialized
+          ? _encryptionService.decryptMap(data)
+          : data;
+      
+      return SavingsBudget.fromMap(decryptedData);
     } catch (e) {
       debugPrint('Error getting savings budget: $e');
       return null;
@@ -73,7 +91,13 @@ class SavingsBudgetService {
         return null;
       }
       
-      return SavingsBudgetConfig.fromMap(querySnapshot.docs.first.data());
+      final data = querySnapshot.docs.first.data();
+      // Decrypt data if encrypted
+      final decryptedData = _encryptionService.isInitialized
+          ? _encryptionService.decryptMap(data)
+          : data;
+      
+      return SavingsBudgetConfig.fromMap(decryptedData);
     } catch (e) {
       debugPrint('Error getting savings budget config: $e');
       return null;
@@ -91,12 +115,18 @@ class SavingsBudgetService {
       final existing = await getSavingsBudgetConfig();
       final configId = existing?.id ?? config.id;
       
+      final data = config.copyWith(id: configId).toMap();
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedConfigFields)
+          : data;
+      
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('savings_budget_configs')
           .doc(configId)
-          .set(config.copyWith(id: configId).toMap());
+          .set(encryptedData);
       return true;
     } catch (e) {
       debugPrint('Error adding savings budget config: $e');

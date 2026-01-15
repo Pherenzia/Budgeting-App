@@ -2,10 +2,20 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:budgeting_app/models/savings_goal.dart';
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class SavingsGoalService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final EncryptionService _encryptionService = EncryptionService();
+  
+  // Fields to encrypt in savings goals
+  static const List<String> _encryptedGoalFields = [
+    'name',
+    'description',
+    'targetAmount',
+    'currentAmount',
+  ];
 
   String? get userId => _auth.currentUser?.uid;
   bool get isAuthenticated => _auth.currentUser != null;
@@ -14,12 +24,18 @@ class SavingsGoalService {
   Future<bool> addSavingsGoal(SavingsGoal goal) async {
     if (!isAuthenticated) return false;
     try {
+      final data = goal.toMap();
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedData = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(data, _encryptedGoalFields)
+          : data;
+      
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('savings_goals')
           .doc(goal.id)
-          .set(goal.toMap());
+          .set(encryptedData);
       return true;
     } catch (e) {
       debugPrint('Error adding savings goal: $e');
@@ -38,9 +54,14 @@ class SavingsGoalService {
           .orderBy('createdAt', descending: true)
           .get();
       
-      return querySnapshot.docs
-          .map((doc) => SavingsGoal.fromMap(doc.data()))
-          .toList();
+      return querySnapshot.docs.map((doc) {
+        final data = doc.data();
+        // Decrypt data if encrypted
+        final decryptedData = _encryptionService.isInitialized
+            ? _encryptionService.decryptMap(data)
+            : data;
+        return SavingsGoal.fromMap(decryptedData);
+      }).toList();
     } catch (e) {
       debugPrint('Error getting savings goals: $e');
       return [];
@@ -62,16 +83,23 @@ class SavingsGoalService {
       
       final isCompleted = newAmount >= goal.targetAmount;
       
+      final updates = {
+        'currentAmount': newAmount,
+        'isCompleted': isCompleted,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      
+      // Encrypt sensitive fields if encryption is initialized
+      final encryptedUpdates = _encryptionService.isInitialized
+          ? _encryptionService.encryptMap(updates, _encryptedGoalFields)
+          : updates;
+      
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('savings_goals')
           .doc(goalId)
-          .update({
-        'currentAmount': newAmount,
-        'isCompleted': isCompleted,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+          .update(encryptedUpdates);
       return true;
     } catch (e) {
       debugPrint('Error updating goal progress: $e');
@@ -106,7 +134,14 @@ class SavingsGoalService {
           .get();
       
       if (!doc.exists) return null;
-      return SavingsGoal.fromMap(doc.data()!);
+      
+      final data = doc.data()!;
+      // Decrypt data if encrypted
+      final decryptedData = _encryptionService.isInitialized
+          ? _encryptionService.decryptMap(data)
+          : data;
+      
+      return SavingsGoal.fromMap(decryptedData);
     } catch (e) {
       debugPrint('Error getting goal: $e');
       return null;

@@ -25,6 +25,8 @@ import 'package:budgeting_app/screens/category_budgets_screen.dart';
 import 'package:budgeting_app/widgets/quick_add_subscription_sheet.dart';
 import 'package:budgeting_app/widgets/budget_warnings_widget.dart';
 import 'package:budgeting_app/widgets/upcoming_recurring_calendar.dart';
+import 'package:budgeting_app/widgets/encryption_password_dialog.dart';
+import 'package:budgeting_app/services/encryption_service.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onThemeToggle;
@@ -45,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     // Initialize data when the screen loads and listen to auth changes
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final authProvider = context.read<AuthProvider>();
       final budgetProvider = context.read<BudgetProvider>();
       final profileProvider = context.read<UserProfileProvider>();
@@ -57,6 +59,9 @@ class _HomeScreenState extends State<HomeScreen> {
       
       // Handle initial profile state
       if (authProvider.user != null) {
+        // Check if encryption needs to be initialized
+        await _checkAndInitializeEncryption(authProvider);
+        
         profileProvider.initialize(authProvider.user!.uid);
         
         // Load savings budget for current month
@@ -74,6 +79,43 @@ class _HomeScreenState extends State<HomeScreen> {
       // Listen to auth state changes
       authProvider.addListener(_onAuthStateChanged);
     });
+  }
+  
+  /// Check if encryption is initialized and prompt for password if needed
+  Future<void> _checkAndInitializeEncryption(AuthProvider authProvider) async {
+    if (!mounted || authProvider.user == null) return;
+    
+    final encryptionService = EncryptionService();
+    
+    // Try to load from local storage first
+    final loadedFromLocal = await encryptionService.initializeFromLocal();
+    
+    if (loadedFromLocal) {
+      debugPrint('✅ Encryption loaded from local storage');
+      return;
+    }
+    
+    // Check if encryption is enabled for this user
+    final isEncryptionEnabled = await encryptionService.isEncryptionEnabled(authProvider.user!.uid);
+    
+    if (!mounted) return;
+    
+    // Show password dialog
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false, // Prevent dismissing without password
+      builder: (context) => EncryptionPasswordDialog(
+        isFirstTime: !isEncryptionEnabled,
+        userEmail: authProvider.user!.email,
+      ),
+    );
+    
+    if (result == true && mounted) {
+      debugPrint('✅ Encryption initialized successfully');
+    } else if (result == false && mounted) {
+      // User cancelled - might want to show a message or handle differently
+      debugPrint('⚠️ Encryption initialization cancelled');
+    }
   }
 
   Future<void> _processRecurringTransactions() async {
@@ -101,7 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _onAuthStateChanged() {
+  void _onAuthStateChanged() async {
     if (!mounted) return;
     final authProvider = context.read<AuthProvider>();
     final budgetProvider = context.read<BudgetProvider>();
@@ -122,6 +164,11 @@ class _HomeScreenState extends State<HomeScreen> {
       savingsBudgetProvider.clearAllData();
       savingsGoalProvider.clearAllData();
     } else {
+      // Check if encryption needs to be initialized
+      await _checkAndInitializeEncryption(authProvider);
+      
+      if (!mounted) return;
+      
       // User logged in - initialize profile
       profileProvider.initialize(authProvider.user!.uid);
       
